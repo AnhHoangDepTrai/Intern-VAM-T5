@@ -1,6 +1,6 @@
 ---
 name: team5-hard-engineering-rules
-description: Quy tắc kỹ thuật cứng bắt buộc cho cả 3 thành viên Team 5 (Data Engineering & Quality) trên dự án av-data-foundation (Parquet + Compressed Blob → Hybrid MCAP) với 5 bộ dataset (nuScenes, KITTI, bdd100k, PHENIKAA, py123d).
+description: Quy tắc kỹ thuật cứng bắt buộc cho cả 3 thành viên Team 5 (Data Engineering & Quality) trên dự án av-data-foundation (Parquet + Compressed Blob → Hybrid MCAP) với 5 bộ dataset (nuScenes, KITTI, waymo, PHENIKAA, py123d).
 ---
 
 # Team 5 – Hard Engineering Rules (`SKILL.md`)
@@ -11,7 +11,7 @@ Tài liệu này là **quy tắc bắt buộc** cho cả 3 thành viên trước
 
 Kiến trúc chuẩn của dự án: **`data_raw/` → Adapters (`src/adapters/`) → 5 bảng Parquet + Compressed Blobs (`data_unified/`) → QA (`src/qa/`) → Hybrid MCAP (`src/export_mcap.py`)**.
 
-* **5 bộ dataset mục tiêu:** `nuScenes`, `KITTI`, `bdd100k`, `PHENIKAA`, `py123d`.
+* **5 bộ dataset mục tiêu:** `nuScenes`, `KITTI`, `waymo`, `PHENIKAA`, `py123d`.
 * **Quy ước hệ trục & đơn vị thống nhất (`src/schema.py`):**
   * Hệ tọa độ chuẩn: `base_link` (`+X` hướng trước xe, `+Y` sang trái, `+Z` hướng lên), đơn vị **mét (m)**.
   * Thời gian chuẩn: **UTC nanoseconds (`int64`, cột `timestamp_ns`)**.
@@ -19,7 +19,7 @@ Kiến trúc chuẩn của dự án: **`data_raw/` → Adapters (`src/adapters/`
 * **Xử lý đặc thù từng dataset khi viết Adapter / Codec / QA:**
   * **nuScenes:** Multi-camera + LiDAR + quaternion pose; phải chuyển đổi chính xác chuỗi `sensor → ego → global` về `extrinsic_t_ego` và `ego_pose_4x4`.
   * **KITTI:** Camera + Velodyne `.bin` (float32 `x, y, z, intensity`); quy đổi `Tr_velo_to_cam`, `R0_rect`, `P2` về `base_link` và `intrinsic_k`.
-  * **bdd100k:** Chủ yếu dữ liệu Camera (ảnh/video `.mov`/`.mp4`) và nhãn 2D/metadata; với frame không có LiDAR phải hỗ trợ pipeline **camera-only** hợp lệ (không crash vì thiếu point cloud).
+  * **waymo:** Multi-camera + multi-LiDAR (`TOP`, `FRONT`, `SIDE`, `REAR`) đóng gói trong `.tfrecord` / range image; lưu ý giải mã range image sang point cloud `base_link`, xử lý đa cảm biến và 3D bounding boxes.
   * **PHENIKAA:** Dữ liệu thực tế nội bộ; lưu ý đường dẫn/tên file có thể chứa khoảng trắng hoặc tiếng Việt có dấu, kiểm tra chặt calibration và timestamp thực tế.
   * **py123d:** Nguồn dữ liệu/chuẩn trung gian đa dataset; tái sử dụng mapping thống nhất sang 5 bảng Parquet, không nhân bản logic chuyển đổi trùng lặp.
 
@@ -31,7 +31,7 @@ Kiến trúc chuẩn của dự án: **`data_raw/` → Adapters (`src/adapters/`
   * Xử lý dữ liệu lớn theo **chunk / generator**; giải phóng bộ nhớ tạm ngay sau khi ghi xong để không tràn RAM/SSD.
 * **Không lưu trùng file nén thử:** Khi benchmark codec, giải mã ra RAM → nén đo `comp_bytes`, `encode_ms`, `decode_ms`, sai số → xóa file tạm ngay.
 * **Tái sử dụng helper chung:** Dùng các hàm bảo mật/hash sẵn có trong `src/utils/security.py` (`safe_resolve_path`, `sha256_file`) thay vì tự viết lại.
-* **Comment dễ hiểu:** Viết comment ngắn gọn giải thích **vì sao (why)** cho các bước không hiển nhiên (quy đổi hệ trục tọa độ giữa nuScenes/KITTI/bdd100k/PHENIKAA/py123d về `base_link`, đơn vị nanosecond, công thức sai số, workaround thư viện). Không comment lặp lại tên hàm hiển nhiên.
+* **Comment dễ hiểu:** Viết comment ngắn gọn giải thích **vì sao (why)** cho các bước không hiển nhiên (quy đổi hệ trục tọa độ giữa nuScenes/KITTI/waymo/PHENIKAA/py123d về `base_link`, đơn vị nanosecond, công thức sai số, workaround thư viện). Không comment lặp lại tên hàm hiển nhiên.
 
 ## 2. Kiểm thử bắt buộc: Ít nhất 30 trường hợp thực tế trước khi báo cáo xong task
 
@@ -44,7 +44,7 @@ Mọi task/module trước khi báo cáo hoàn thành **phải chạy `pytest` �
 3. File/dataset đầu vào rỗng (0 byte hoặc 0 dòng).
 4. Giá trị `null` / `None` ở các trường khóa (`frame_id`, `sensor_id`, `scene_id`, `dataset`).
 5. Trùng lặp bản ghi (`duplicate frame_id + sensor_id`).
-6. Nhãn class lạ, dataset không có LiDAR (`bdd100k` camera-only), hoặc chuỗi Unicode/ký tự đặc biệt trong tên/ghi chú (`PHENIKAA`).
+6. Nhãn class lạ, frame thiếu một modality (camera-only / lidar-only), hoặc chuỗi Unicode/ký tự đặc biệt trong tên/ghi chú (`PHENIKAA`).
 
 ### Nhóm B – Hình học 3D, Calibration & Giá trị bất thường (tối thiểu 6 test)
 
@@ -53,7 +53,7 @@ Mọi task/module trước khi báo cáo hoàn thành **phải chạy `pytest` �
 9. Tọa độ vượt ngưỡng vật lý cảm biến (ví dụ > 500 m).
 10. Ma trận `extrinsic_t_ego` hoặc `ego_pose_4x4` suy biến (`det(R) != ±1`) hoặc sai kích thước (không phải 4×4).
 11. Ma trận `intrinsic_k` có tiêu cự `fx <= 0` hoặc `fy <= 0` (hoặc sai kích thước 3×3 / 9 phần tử).
-12. Quy đổi hệ tọa độ 2 chiều (`nguồn -> base_link -> nguồn`) cho nuScenes / KITTI / PHENIKAA / py123d lệch quá ngưỡng cho phép (`pytest.approx`).
+12. Quy đổi hệ tọa độ 2 chiều (`nguồn -> base_link -> nguồn`) cho nuScenes / KITTI / waymo / PHENIKAA / py123d lệch quá ngưỡng cho phép (`pytest.approx`).
 
 ### Nhóm C – Đồng bộ thời gian & Frame (tối thiểu 6 test)
 
@@ -61,7 +61,7 @@ Mọi task/module trước khi báo cáo hoàn thành **phải chạy `pytest` �
 14. Timestamp không tăng đơn điệu (nhảy lùi thời gian trong cùng 1 `scene_id`).
 15. Mất/thiếu frame giữa chuỗi (`delta_t` vượt ngưỡng).
 16. Lệch đồng bộ Camera – LiDAR trong cùng `frame_id` vượt ngưỡng (> 50 ms).
-17. Tần số lấy mẫu không đều giữa các cảm biến (10 Hz LiDAR vs 20–30 Hz Camera, hoặc video `bdd100k`).
+17. Tần số lấy mẫu không đều giữa các cảm biến (10 Hz LiDAR vs 20–30 Hz Camera, hoặc multi-LiDAR `waymo`).
 18. Scene chỉ có duy nhất 1 frame (biên dưới).
 
 ### Nhóm D – Nén, Giải nén & Round-trip (tối thiểu 6 test)
@@ -71,7 +71,7 @@ Mọi task/module trước khi báo cáo hoàn thành **phải chạy `pytest` �
 21. Dữ liệu nén bị cắt cụt (truncated) hoặc hỏng header (corrupted magic bytes).
 22. File đầu vào không đúng định dạng phần mở rộng (ví dụ file text đổi đuôi `.laz` / `.bin` / `.jpg`).
 23. Dữ liệu cực lớn (stress test kiểm tra RAM/thời gian chạy).
-24. Ảnh đen hoàn toàn / trắng hoàn toàn / kích thước lẻ hoặc khác chuẩn độ phân giải giữa các dataset (KITTI vs nuScenes vs bdd100k).
+24. Ảnh đen hoàn toàn / trắng hoàn toàn / kích thước lẻ hoặc khác chuẩn độ phân giải giữa các dataset (KITTI vs nuScenes vs waymo).
 
 ### Nhóm E – Bảo mật, Đường dẫn & Lỗi hệ thống (tối thiểu 6 test)
 
@@ -80,7 +80,7 @@ Mọi task/module trước khi báo cáo hoàn thành **phải chạy `pytest` �
 27. Đường dẫn chứa path traversal (`../../etc/passwd`) bị `safe_resolve_path` từ chối.
 28. Tên file chứa khoảng trắng, ký tự đặc biệt hoặc tiếng Việt có dấu.
 29. Thư mục đầu ra chưa tồn tại (tự tạo an toàn) hoặc không có quyền ghi (bắt lỗi rõ ràng).
-30. Input đầu vào chứa payload độc hại/chuỗi bất thường khi gọi công cụ ngoài (ví dụ `ffmpeg` giải mã video `bdd100k` không dùng `shell=True`).
+30. Input đầu vào chứa payload độc hại/chuỗi bất thường khi gọi công cụ ngoài (ví dụ `ffmpeg` hoặc CLI nén không dùng `shell=True`).
 
 > **Quy tắc cứng:** Không được dùng test giả (`assert True`), không bỏ qua test lỗi bằng `@pytest.mark.skip` khi báo cáo hoàn thành.
 
@@ -99,7 +99,7 @@ Mọi task/module trước khi báo cáo hoàn thành **phải chạy `pytest` �
 
 | Thành viên | Nhánh làm việc | Thư mục / File ĐƯỢC phép sửa | CẤM tự ý sửa |
 | :--- | :--- | :--- | :--- |
-| **TV1 – Schema & Adapters** | `feat/tv1-*` | `src/schema.py`, `src/adapters/` (`nuscenes`, `kitti`, `bdd100k`, `phenikaa`, `py123d`) | `src/codecs/`, `src/qa/`, `src/export_mcap.py` |
+| **TV1 – Schema & Adapters** | `feat/tv1-*` | `src/schema.py`, `src/adapters/` (`nuscenes`, `kitti`, `waymo`, `phenikaa`, `py123d`) | `src/codecs/`, `src/qa/`, `src/export_mcap.py` |
 | **TV2 – Codecs & Benchmark** | `feat/tv2-*` | `src/codecs/`, `src/benchmark.py`, `tests/` | `src/adapters/`, `src/qa/`, `src/export_mcap.py` |
 | **TV3 – QA, Pipeline & Viz** | `feat/tv3-*` | `src/qa/`, `src/export_mcap.py`, `dvc.yaml`, `reports/` | `src/adapters/`, `src/codecs/` |
 
