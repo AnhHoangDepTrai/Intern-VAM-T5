@@ -1,0 +1,37 @@
+# Dữ liệu & file đầu ra nặng
+data_raw/*
+!data_raw/.gitkeep
+data_unified/blobs/**
+!data_unified/blobs/.gitkeep
+!data_unified/blobs/*/.gitkeep
+data_unified/mcap/*
+!data_unified/mcap/.gitkeep
+data_unified/tables/*.parquet
+*.laz
+*.zst
+*.cloudini
+*.mcap
+*.tfrecord
+*.pcd
+*.bin
+*.avi
+*.mp4
+*.mov
+*.png
+*.jpg
+*.jpeg
+*.webp
+
+# File tạm, môi trường & bảo mật
+.env
+*.tmp
+*.bak
+*.cache
+*.log
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.vscode/
+.idea/
+.DS_Store
