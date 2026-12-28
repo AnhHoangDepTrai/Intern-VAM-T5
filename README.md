@@ -19,17 +19,33 @@ Schema logic chuyển từ **5 lên 6 bảng**, bổ sung **`sensor_samples.parq
 
 Ví dụ, một lần thu LiDAR Waymo có cùng `sample_id` cho hai return, với `component_key` lần lượt là `return_1` và `return_2`. Bản nén lại của `return_1` giữ `sample_id` và `component_key`, nhận `blob_id` mới và trỏ về blob gốc qua `derived_from_blob_id`.
 
-## Phân quyền module & Git branch
+## Quy ước Git & phối hợp nhóm
 
-| Thành viên | Branch | Module sở hữu |
-| :--- | :--- | :--- |
-| **TV1 – Schema & Adapters** | `feat/tv1-*` | `src/schema.py`, `src/adapters/` |
-| **TV2 – Codecs & Benchmark** | `feat/tv2-*` | `src/codecs/`, `src/benchmark.py`, `tests/` |
-| **TV3 – QA, Pipeline & Viz** | `feat/tv3-*` | `src/qa/`, `src/export_mcap.py`, `dvc.yaml`, `reports/` |
+Repo hoạt động ở chế độ **Public** — **tuyệt đối không commit dữ liệu thô, file nén/MCAP nặng, secret hoặc thông tin cá nhân (PII)**.
+
+- Nhánh tích hợp chính là **`develop`**, nhánh phát hành là **`main`** (không push thẳng vào `main` hoặc `develop`).
+- Quy ước đặt tên nhánh theo dạng **`<type>/<tên>-<task>`**:
+  - `feat/<tên>-<task>` — tính năng mới (ví dụ: `feat/hoangda-schema-adapters`)
+  - `fix/<tên>-<task>` — sửa lỗi
+  - `docs/<tên>-<task>` — tài liệu / spec
+  - `chore/<tên>-<task>` — cấu hình repo, CI, DVC
+  - `exp/<tên>-<task>` — thử nghiệm / benchmark đối chiếu
+- Không khóa cứng module cho từng cá nhân: các thành viên có thể phối hợp và đối chiếu phương án trên cùng data contract, nhưng **mọi PR vào `develop` cần ≥ 1 review** (thay đổi schema 6 bảng cần cả nhóm thống nhất) và **CI xanh**.
 
 Xem toàn bộ quy tắc code, bảo mật và checklist 30 test case trong [`SKILL.md`](./SKILL.md).
 
-## Cài đặt nhanh (Ubuntu - Windows - PowerShell)
+## Cài đặt nhanh (Ubuntu / macOS / Windows PowerShell)
+
+Khuyến nghị dùng [`uv`](https://docs.astral.sh/uv/):
+
+```bash
+uv venv .venv && source .venv/bin/activate
+uv pip install -r requirements.txt
+cp .env.example .env
+pytest -v
+```
+
+Hoặc dùng `venv` + `pip` truyền thống:
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
