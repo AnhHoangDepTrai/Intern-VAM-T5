@@ -1,12 +1,15 @@
-"""Bộ test mẫu khởi đầu (TV2 mở rộng tối thiểu 30 test case theo SKILL.md)."""
+"""Bộ test nền tảng (mục tiêu mở rộng tối thiểu 30 test case theo SKILL.md)."""
 
 from pathlib import Path
+
 import numpy as np
+import pyarrow as pa
 import pytest
 
-from src.utils.security import safe_resolve_path, sha256_file
 from src.codecs.lidar_codecs import benchmark_zstd
 from src.qa.validator import check_extrinsic_matrix, check_monotonic_timestamps
+from src.schema import CORE_SCHEMAS
+from src.utils.security import safe_resolve_path, sha256_file
 
 
 def test_safe_resolve_blocks_traversal(tmp_path: Path):
@@ -42,6 +45,44 @@ def test_check_extrinsic_degenerate_invalid():
     assert check_extrinsic_matrix(m) is False
 
 
+def test_check_extrinsic_reflection_invalid():
+    m = np.eye(4)
+    m[0, 0] = -1.0  # det(R) == -1 (phản xạ gương, không phải quay thuận tay phải)
+    assert check_extrinsic_matrix(m.ravel().tolist()) is False
+
+
+def test_check_extrinsic_shear_det_one_invalid():
+    m = np.eye(4)
+    m[0, 1] = 1.0  # det(R) == 1 nhưng không trực giao (R^T R != I)
+    assert check_extrinsic_matrix(m.ravel().tolist()) is False
+
+
+def test_check_extrinsic_bad_bottom_row_invalid():
+    m = np.eye(4)
+    m[3, 3] = 2.0
+    assert check_extrinsic_matrix(m.ravel().tolist()) is False
+
+
 def test_check_monotonic_timestamps_detects_backstep():
     assert check_monotonic_timestamps([100, 200, 150, 300]) == [2]
     assert check_monotonic_timestamps([0, 100]) == [0]
+
+
+def test_check_monotonic_timestamps_invalid_does_not_reset_watermark():
+    assert check_monotonic_timestamps([100, -5, 50, 200]) == [1, 2]
+
+
+def test_check_monotonic_timestamps_strict_duplicate():
+    assert check_monotonic_timestamps([100, 100, 200], strict=False) == []
+    assert check_monotonic_timestamps([100, 100, 200], strict=True) == [1]
+
+
+def test_six_table_core_schemas():
+    expected = {"frames", "sensors", "sensor_samples", "blobs", "annotations", "qa_reports"}
+    assert set(CORE_SCHEMAS.keys()) == expected
+    assert CORE_SCHEMAS["sensor_samples"].field("frame_id").nullable is True
+    assert CORE_SCHEMAS["sensor_samples"].field("calibration_id").nullable is True
+    assert CORE_SCHEMAS["sensor_samples"].field("timestamp_ns").type == pa.int64()
+    assert "sample_id" in CORE_SCHEMAS["blobs"].names
+    assert "component_key" in CORE_SCHEMAS["blobs"].names
+    assert "derived_from_blob_id" in CORE_SCHEMAS["blobs"].names
