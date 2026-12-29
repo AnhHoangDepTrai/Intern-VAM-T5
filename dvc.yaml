@@ -1,32 +1,12 @@
 stages:
-  ingest:
-    cmd: python3 -m src.adapters.nuscenes
-    deps:
-      - src/schema.py
-      - src/adapters/
-    outs:
-      - data_unified/tables/frames.parquet
-      - data_unified/tables/sensors.parquet
-      - data_unified/tables/annotations.parquet
-  validate_qa:
-    cmd: python3 -m src.qa.validator
-    deps:
-      - src/qa/validator.py
-      - data_unified/tables/frames.parquet
-    outs:
-      - data_unified/tables/qa_reports.parquet
-  benchmark:
-    cmd: python3 -m src.benchmark
-    deps:
-      - src/codecs/
-      - src/benchmark.py
-    metrics:
-      - reports/codec_benchmark.csv:
-          cache: false
-  export_mcap:
-    cmd: python3 -m src.export_mcap
-    deps:
-      - src/export_mcap.py
-      - data_unified/tables/frames.parquet
-    outs:
-      - data_unified/mcap/
+  init_schema:
+    foreach:
+      - kitti
+      - nuscenes
+    do:
+      cmd: python3 -m src.schema --dataset ${item}
+      deps:
+        - src/schema.py
+        - src/utils/security.py
+      # The initializer preserves existing data. DVC must not delete or cache these stores.
+      always_changed: true
