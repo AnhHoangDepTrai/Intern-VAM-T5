@@ -142,6 +142,7 @@ TABLE_SCHEMAS = {
     "annotations": ANNOTATIONS_SCHEMA,
     "qa_reports": QA_REPORTS_SCHEMA,
 }
+CORE_SCHEMAS = TABLE_SCHEMAS
 
 
 def canonical_store_dir(dataset: str, project_root: Path = Path(".")) -> Path:

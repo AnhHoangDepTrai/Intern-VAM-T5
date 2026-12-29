@@ -81,8 +81,8 @@ def _calibration(files, date, streams):
             ix = stream[-2:]
             projection = cam[f"P_rect_{ix}"].reshape(3, 4)
             intrinsic = projection[:, :3]
-            # P projects from rectified camera 0. Include all three baseline
-            # components in the optical transform so K alone projects its points.
+            # P_rect dùng gốc camera 0. Đưa độ lệch K⁻¹p₄ vào extrinsic để
+            # khi chiếu bằng K, mỗi camera chỉ nhận phần dịch chuyển đúng một lần.
             optical_from_velo = np.eye(4)
             optical_from_velo[:3] = rect0_from_velo
             optical_from_velo[:3, 3] += np.linalg.solve(intrinsic, projection[:, 3])
@@ -142,7 +142,7 @@ def _tracklets(xml, scene, frames):
                 cr * cp * sy - sr * sp * cy,
                 cr * cp * cy + sr * sp * sy,
             )
-            # Tracklets use the bottom center. Offset along the rotated box Z.
+            # KITTI đặt mốc ở đáy hộp. Dịch nửa chiều cao theo trục Z đã xoay để lấy tâm.
             center += height * np.array([x * z + w * y, y * z - w * x, 0.5 - x * x - y * y])
             yield {
                 "annotation_id": f"{scene}:track:{index}:{i}",
@@ -188,8 +188,7 @@ class KittiAdapter(BaseDatasetAdapter):
             if not times:
                 raise ValueError(f"No sensor timestamps: {drive}")
             sensors = _calibration(calib, date, times)
-            # Synced drive 0009 has four missing Velodyne scans. Anchor the
-            # timeline to OXTS so every reference pose has its actual timestamp.
+            # Drive 0009 thiếu bốn scan Velodyne. Dùng OXTS để không dịch chỉ số frame.
             reference = "oxts" if "oxts" in times else next(iter(times))
             original, stamps = times[reference]
             if not all(original):
@@ -205,6 +204,8 @@ class KittiAdapter(BaseDatasetAdapter):
                 raise ValueError(f"Inconsistent synced stream lengths: {drive}")
             missing = np.iinfo(np.int64).min
             clocks = [values for _, values in times.values()] + list(intervals.values())
+            # KITTI chưa xác nhận UTC. Lấy chung gốc tương đối, kể cả lúc bắt đầu quét,
+            # để giữ nguyên độ lệch giữa các luồng và tránh timestamp âm ở scan đầu.
             origin = min(int(v) for clock in clocks for v in clock if v != missing)
             frames = [
                 {
@@ -264,6 +265,7 @@ class KittiAdapter(BaseDatasetAdapter):
                     blobs.append(blob(sample_id, encoding, ref, sha256(data).hexdigest(), len(data)))
             if packets:
                 velo_from_imu = np.array(sensors["oxts"]["extrinsic_t_ego"]).reshape(4, 4)
+                # OXTS cho T_world_from_imu, còn base_link của drive đặt tại Velodyne.
                 poses = oxts_poses(packets) @ np.linalg.inv(velo_from_imu)
                 oxts = [s for s in samples if s["stream_id"] == "oxts"]
                 for frame, sample, pose in zip(frames, oxts, poses):

@@ -76,7 +76,7 @@ def _read_source(root: Path):
                 metadata[name] = json.load(file)
         return metadata, payloads
 
-    # One sequential traversal, even if the metadata follows the payloads.
+    # Metadata có thể nằm sau payload. Băm ngay khi gặp file để chỉ quét TGZ một lượt.
     with gzip.open(root, "rb") as stream, tarfile.open(fileobj=stream, mode="r:") as archive:
         for entry in archive:
             if not entry.isfile():
@@ -124,6 +124,7 @@ def _frames(metadata, max_scenes):
                 "frame_id": PREFIX + token,
                 "frame_index": index,
                 "source_frame_id": token,
+                # Nguồn dùng µs. Nhân số nguyên để giữ chính xác mốc Unix khi đổi sang ns.
                 "timestamp_ns": sample["timestamp"] * 1000,
                 "clock_id": "unix_utc",
                 "source_timestamp": str(sample["timestamp"]),
@@ -178,8 +179,8 @@ def _annotations(metadata, frames, frame_poses):
         )
     if not rows:
         return rows
-    # Invert the reference ego pose for global boxes. A scene without a pose
-    # retains its original world coordinates and explicitly names that frame.
+    # Box ở hệ global. Dùng pose nghịch đảo để đưa về base_link, còn frame thiếu
+    # pose giữ nguyên tọa độ và tên hệ global để tránh gán nhầm hệ quy chiếu.
     inverse = np.array(
         [frame_poses.get(a["sample_token"], [1, 0, 0, 0]) for a in selected], dtype=np.float64
     )
@@ -192,6 +193,7 @@ def _annotations(metadata, frames, frame_poses):
         + boxes[:, :1] * inverse[:, 1:]
         + np.cross(inverse[:, 1:], boxes[:, 1:])
     )
+    # nuScenes đặt w trước, schema chung đặt w cuối để downstream dùng cùng quy ước.
     xyzw = np.column_stack((vector, scalar))
     norms = np.linalg.norm(xyzw, axis=1)
     if not np.isfinite(norms).all() or (norms < 1e-12).any():
@@ -253,6 +255,7 @@ class NuScenesAdapter(BaseDatasetAdapter):
                 used[cal_id] = _sensor(calibration, sensor, extrinsics[cal_id], data)
             pose_id = data["ego_pose_token"]
             pose = matrices[pose_id].ravel().tolist()
+            # Mỗi sweep có pose riêng. Chỉ keyframe LiDAR TOP làm mốc cho box của frame.
             if data["is_key_frame"] and sensor["channel"] == "LIDAR_TOP":
                 frame["ego_pose_4x4"] = pose
                 frame_poses[key] = poses[pose_id]["rotation"]
