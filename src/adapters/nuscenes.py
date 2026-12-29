@@ -11,4 +11,4 @@ class NuScenesAdapter(BaseDatasetAdapter):
 
 
 if __name__ == "__main__":
-    NuScenesAdapter(Path("data_raw/nuscenes"), Path("data_unified/tables")).ingest()
+    NuScenesAdapter(Path("data_raw/nuscenes"), Path("data_unified/tables/nuscenes")).ingest()

@@ -13,4 +13,4 @@ class BaseDatasetAdapter(ABC):
 
     @abstractmethod
     def ingest(self, max_scenes: int = 1) -> None:
-        """Đọc dữ liệu mẫu và ghi ra 6 bảng Parquet trong self.out_dir."""
+        """Đọc dữ liệu mẫu và ghi ra 6 bảng Parquet trong self.out_dir (qa_reports để rỗng, bước QA ghi kết quả)."""

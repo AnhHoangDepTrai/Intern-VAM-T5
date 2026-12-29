@@ -19,6 +19,7 @@ FRAMES_SCHEMA = pa.schema([
     pa.field("source_frame_id", pa.string(), nullable=True),
 ])
 
+# Khóa chính: (sensor_id, calibration_id), vì nhiều cảm biến có thể dùng chung một calibration_id.
 SENSORS_SCHEMA = pa.schema([
     pa.field("sensor_id", pa.string(), nullable=False),
     pa.field("calibration_id", pa.string(), nullable=False),

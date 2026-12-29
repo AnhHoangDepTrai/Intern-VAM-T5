@@ -5,22 +5,22 @@ stages:
       - src/schema.py
       - src/adapters/
     outs:
-      - data_unified/tables/frames.parquet
-      - data_unified/tables/sensors.parquet
-      - data_unified/tables/sensor_samples.parquet
-      - data_unified/tables/blobs.parquet
-      - data_unified/tables/annotations.parquet
+      - data_unified/tables/nuscenes/frames.parquet
+      - data_unified/tables/nuscenes/sensors.parquet
+      - data_unified/tables/nuscenes/sensor_samples.parquet
+      - data_unified/tables/nuscenes/blobs.parquet
+      - data_unified/tables/nuscenes/annotations.parquet
   validate_qa:
     cmd: python3 -m src.qa.validator
     deps:
       - src/qa/validator.py
-      - data_unified/tables/frames.parquet
-      - data_unified/tables/sensors.parquet
-      - data_unified/tables/sensor_samples.parquet
-      - data_unified/tables/blobs.parquet
-      - data_unified/tables/annotations.parquet
+      - data_unified/tables/nuscenes/frames.parquet
+      - data_unified/tables/nuscenes/sensors.parquet
+      - data_unified/tables/nuscenes/sensor_samples.parquet
+      - data_unified/tables/nuscenes/blobs.parquet
+      - data_unified/tables/nuscenes/annotations.parquet
     outs:
-      - data_unified/tables/qa_reports.parquet
+      - data_unified/tables/nuscenes/qa_reports.parquet
   benchmark:
     cmd: python3 -m src.benchmark
     deps:
@@ -33,10 +33,10 @@ stages:
     cmd: python3 -m src.export_mcap
     deps:
       - src/export_mcap.py
-      - data_unified/tables/frames.parquet
-      - data_unified/tables/sensors.parquet
-      - data_unified/tables/sensor_samples.parquet
-      - data_unified/tables/blobs.parquet
-      - data_unified/tables/annotations.parquet
+      - data_unified/tables/nuscenes/frames.parquet
+      - data_unified/tables/nuscenes/sensors.parquet
+      - data_unified/tables/nuscenes/sensor_samples.parquet
+      - data_unified/tables/nuscenes/blobs.parquet
+      - data_unified/tables/nuscenes/annotations.parquet
     outs:
-      - data_unified/mcap/
+      - data_unified/mcap/nuscenes/

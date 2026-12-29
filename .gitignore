@@ -6,7 +6,8 @@ data_unified/blobs/**
 !data_unified/blobs/*/.gitkeep
 data_unified/mcap/*
 !data_unified/mcap/.gitkeep
-data_unified/tables/*.parquet
+reports/qa/
+*.parquet
 *.laz
 *.zst
 *.cloudini
