@@ -1,6 +1,6 @@
 ---
 name: team5-hard-engineering-rules
-description: Quy tắc kỹ thuật cứng bắt buộc cho cả 3 thành viên Team 5 (Data Engineering & Quality) trên dự án av-data-foundation (Parquet + Compressed Blob → Hybrid MCAP) với 5 bộ dataset (nuScenes, KITTI, waymo, PHENIKAA, py123d).
+description: Quy tắc kỹ thuật cho Team 5 (Data Engineering & Quality) trên dự án av-data-foundation (Parquet + blob gốc hoặc blob nén → Hybrid MCAP).
 ---
 
 # Team 5 – Hard Engineering Rules (`SKILL.md`)
@@ -9,19 +9,19 @@ Tài liệu này là **quy tắc bắt buộc** cho cả 3 thành viên trước
 
 ## 0. Khung dự án & Chuẩn dữ liệu đa dataset
 
-Kiến trúc chuẩn của dự án: **`data_raw/` → Adapters (`src/adapters/`) → 5 bảng Parquet + Compressed Blobs (`data_unified/`) → QA (`src/qa/`) → Hybrid MCAP (`src/export_mcap.py`)**.
+Kiến trúc chuẩn của dự án là **`data_raw/` → Adapters (`src/adapters/`) → 6 bảng Parquet + blob gốc hoặc blob nén (`data_unified/`) → QA (`src/qa/`) → Hybrid MCAP (`src/export_mcap.py`)**.
 
-* **5 bộ dataset mục tiêu:** `nuScenes`, `KITTI`, `waymo`, `PHENIKAA`, `py123d`.
+* **Dataset P0:** KITTI Raw và nuScenes. Các nguồn mở rộng gồm Waymo, PHENIKAA và KITScenes. Py123D là thư viện tham khảo.
 * **Quy ước hệ trục & đơn vị thống nhất (`src/schema.py`):**
   * Hệ tọa độ chuẩn: `base_link` (`+X` hướng trước xe, `+Y` sang trái, `+Z` hướng lên), đơn vị **mét (m)**.
-  * Thời gian chuẩn: **UTC nanoseconds (`int64`, cột `timestamp_ns`)**.
-  * 5 bảng Parquet cốt lõi: `frames`, `sensors`, `blobs`, `annotations`, `qa_reports`.
+  * Thời gian chuẩn dùng **nanosecond (`timestamp_ns: int64`)** đi cùng `clock_id`. Giữ mốc tương đối khi UTC chưa được xác minh.
+  * Sáu bảng Parquet gồm `frames`, `sensors`, `sensor_samples`, `blobs`, `annotations`, `qa_reports`. `store_dir` là `data_unified/tables/<dataset>/`. Xem khóa và quy ước kiểu dữ liệu trong [README](./README.md#schema-chuẩn-hóa-gồm-6-bảng-v01).
 * **Xử lý đặc thù từng dataset khi viết Adapter / Codec / QA:**
   * **nuScenes:** Multi-camera + LiDAR + quaternion pose; phải chuyển đổi chính xác chuỗi `sensor → ego → global` về `extrinsic_t_ego` và `ego_pose_4x4`.
-  * **KITTI:** Camera + Velodyne `.bin` (float32 `x, y, z, intensity`); quy đổi `Tr_velo_to_cam`, `R0_rect`, `P2` về `base_link` và `intrinsic_k`.
+  * **KITTI Raw:** Camera đã rectified, Velodyne `.bin` (`float32` gồm `x, y, z, intensity`), OXTS và tracklet. Dùng calibration Raw, gồm `calib_velo_to_cam.txt`, `R_rect_*` và `P_rect_*`.
   * **waymo:** Multi-camera + multi-LiDAR (`TOP`, `FRONT`, `SIDE`, `REAR`) đóng gói trong `.tfrecord` / range image; lưu ý giải mã range image sang point cloud `base_link`, xử lý đa cảm biến và 3D bounding boxes.
   * **PHENIKAA:** Dữ liệu thực tế nội bộ; lưu ý đường dẫn/tên file có thể chứa khoảng trắng hoặc tiếng Việt có dấu, kiểm tra chặt calibration và timestamp thực tế.
-  * **py123d:** Nguồn dữ liệu/chuẩn trung gian đa dataset; tái sử dụng mapping thống nhất sang 5 bảng Parquet, không nhân bản logic chuyển đổi trùng lặp.
+  * **Py123D:** Dùng làm tài liệu tham khảo cho mapping đa nguồn sang schema chung.
 
 ## 1. Code ngắn gọn – Nhanh nhất – Nhẹ nhất – Dễ hiểu
 
@@ -39,11 +39,11 @@ Mọi task/module trước khi báo cáo hoàn thành **phải chạy `pytest` �
 
 ### Nhóm A – Schema & dữ liệu đầu vào (tối thiểu 6 test)
 
-1. Thiếu cột bắt buộc trong bảng/file nguồn (`frames`, `sensors`, `blobs`, `annotations`, `qa_reports`).
+1. Thiếu cột bắt buộc trong bảng/file nguồn (`frames`, `sensors`, `sensor_samples`, `blobs`, `annotations`, `qa_reports`).
 2. Sai kiểu dữ liệu (ví dụ `timestamp_ns` là chuỗi thay vì `int64`, `ego_pose_4x4` sai độ dài 16).
 3. File/dataset đầu vào rỗng (0 byte hoặc 0 dòng).
 4. Giá trị `null` / `None` ở các trường khóa (`frame_id`, `sensor_id`, `scene_id`, `dataset`).
-5. Trùng lặp bản ghi (`duplicate frame_id + sensor_id`).
+5. Trùng khóa chính của bảng, như `sample_id` hoặc `calibration_id`.
 6. Nhãn class lạ, frame thiếu một modality (camera-only / lidar-only), hoặc chuỗi Unicode/ký tự đặc biệt trong tên/ghi chú (`PHENIKAA`).
 
 ### Nhóm B – Hình học 3D, Calibration & Giá trị bất thường (tối thiểu 6 test)
@@ -51,13 +51,13 @@ Mọi task/module trước khi báo cáo hoàn thành **phải chạy `pytest` �
 7. Point cloud chứa `NaN` hoặc `+Inf / -Inf`.
 8. Point cloud rỗng (0 điểm) hoặc chỉ có 1 điểm.
 9. Tọa độ vượt ngưỡng vật lý cảm biến (ví dụ > 500 m).
-10. Ma trận `extrinsic_t_ego` hoặc `ego_pose_4x4` suy biến (`det(R) != ±1`) hoặc sai kích thước (không phải 4×4).
+10. Ma trận `extrinsic_t_ego` hoặc `ego_pose_4x4` sai kích thước, sai hàng cuối, hoặc phần quay không thỏa `RᵀR ≈ I` và `det(R) ≈ +1`.
 11. Ma trận `intrinsic_k` có tiêu cự `fx <= 0` hoặc `fy <= 0` (hoặc sai kích thước 3×3 / 9 phần tử).
 12. Quy đổi hệ tọa độ 2 chiều (`nguồn -> base_link -> nguồn`) cho nuScenes / KITTI / waymo / PHENIKAA / py123d lệch quá ngưỡng cho phép (`pytest.approx`).
 
 ### Nhóm C – Đồng bộ thời gian & Frame (tối thiểu 6 test)
 
-13. Timestamp bị âm, bằng `0` hoặc sai đơn vị (giây/micro-giây/mili-giây lẫn với nanosecond).
+13. Timestamp nằm ngoài miền thời gian hoặc sai đơn vị. `0` hợp lệ ở mốc đầu của đồng hồ tương đối.
 14. Timestamp không tăng đơn điệu (nhảy lùi thời gian trong cùng 1 `scene_id`).
 15. Mất/thiếu frame giữa chuỗi (`delta_t` vượt ngưỡng).
 16. Lệch đồng bộ Camera – LiDAR trong cùng `frame_id` vượt ngưỡng (> 50 ms).
@@ -103,7 +103,7 @@ Mọi task/module trước khi báo cáo hoàn thành **phải chạy `pytest` �
 | **TV2 – Codecs & Benchmark** | `feat/tv2-*` | `src/codecs/`, `src/benchmark.py`, `tests/` | `src/adapters/`, `src/qa/`, `src/export_mcap.py` |
 | **TV3 – QA, Pipeline & Viz** | `feat/tv3-*` | `src/qa/`, `src/export_mcap.py`, `dvc.yaml`, `reports/` | `src/adapters/`, `src/codecs/` |
 
-* Nếu cần thay đổi tên cột của **5 bảng Parquet** (`frames`, `sensors`, `blobs`, `annotations`, `qa_reports`) hoặc sửa `src/utils/`, phải thống nhất trước với cả nhóm rồi mới sửa trên nhánh `feat/tv1-*`.
+* Nếu cần thay đổi tên cột của **6 bảng Parquet** hoặc sửa `src/utils/`, phải thống nhất trước với cả nhóm rồi mới sửa trên nhánh `feat/tv1-*`.
 * Mỗi lần code xong, chỉ tạo PR từ nhánh `feat/tvX-*` về **`develop`**. Tuyệt đối không push thẳng vào `main` hoặc `develop`.
 
 ### Danh sách CẤM push lên GitHub (bắt buộc trong `.gitignore`)
@@ -113,7 +113,7 @@ Mọi task/module trước khi báo cáo hoàn thành **phải chạy `pytest` �
 data_raw/
 data_unified/blobs/
 data_unified/mcap/
-data_unified/tables/*.parquet
+data_unified/tables/**/*.parquet
 *.laz
 *.zst
 *.cloudini
