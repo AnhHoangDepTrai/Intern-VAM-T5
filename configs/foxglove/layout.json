@@ -1,0 +1,88 @@
+{
+  "configById": {
+    "3D!main": {
+      "cameraState": {
+        "distance": 35,
+        "perspective": true,
+        "phi": 60,
+        "target": [0, 0, 0],
+        "targetOffset": [0, 0, 0],
+        "targetOrientation": [0, 0, 0, 1],
+        "thetaOffset": 90,
+        "fovy": 45,
+        "near": 0.1,
+        "far": 5000
+      },
+      "followMode": "follow-pose",
+      "followTf": "base_link",
+      "scene": {
+        "transforms": {
+          "showLabel": true,
+          "editable": false,
+          "axisScale": 1.0
+        }
+      },
+      "layers": {
+        "grid": {
+          "visible": true,
+          "drawBehind": false,
+          "frameLocked": true,
+          "label": "Grid",
+          "instanceId": "grid",
+          "layerId": "foxglove.Grid",
+          "size": 100,
+          "divisions": 20,
+          "lineWidth": 1,
+          "color": "#444854",
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0]
+        }
+      },
+      "topics": {
+        "/lidar/velodyne_points": {
+          "visible": true,
+          "pointSize": 2,
+          "colorMode": "colormap",
+          "colorField": "intensity"
+        },
+        "/lidar/LIDAR_TOP": {
+          "visible": true,
+          "pointSize": 2,
+          "colorMode": "colormap",
+          "colorField": "intensity"
+        },
+        "/annotations/boxes3d": {
+          "visible": true
+        }
+      }
+    },
+    "Image!cam_main": {
+      "cameraState": {
+        "distance": 20,
+        "perspective": true,
+        "phi": 60,
+        "target": [0, 0, 0],
+        "targetOffset": [0, 0, 0],
+        "targetOrientation": [0, 0, 0, 1],
+        "thetaOffset": 45,
+        "fovy": 45,
+        "near": 0.5,
+        "far": 5000
+      },
+      "imageMode": {
+        "imageTopic": "/camera/image_02"
+      }
+    }
+  },
+  "globalVariables": {},
+  "userNodes": {},
+  "playbackConfig": {
+    "speed": 1.0
+  },
+  "layout": {
+    "first": "3D!main",
+    "second": "Image!cam_main",
+    "direction": "row",
+    "splitPercentage": 65
+  }
+}
