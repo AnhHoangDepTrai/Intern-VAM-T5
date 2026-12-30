@@ -31,7 +31,9 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt ruff
+          pip install -r requirements.txt ruff msgpack
+          # KEDec chỉ cần numpy, pyarrow, zstandard và msgpack. Cài đủ py123d kéo theo khoảng 180 gói.
+          pip install --no-deps py123d==0.8.0
 
       - name: Lint with ruff
         run: ruff check src tests
