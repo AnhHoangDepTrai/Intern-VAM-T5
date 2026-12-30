@@ -7,6 +7,7 @@ pandera>=0.20
 opencv-python-headless>=4.9
 zstandard>=0.22
 mcap>=1.1
+pyyaml>=6.0
 pytest>=8.0
 dvc>=3.50
 # Tuy chon theo codec/viewer:
