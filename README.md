@@ -2,7 +2,7 @@
 
 Khung dự án chuẩn **Parquet + blob gốc hoặc blob nén → Hybrid MCAP** cho dữ liệu xe tự hành (nuScenes, KITTI Raw, Waymo, PHENIKAA, KITScenes). Py123D là thư viện tham khảo cho việc chuẩn hóa dữ liệu đa nguồn. MCAP được xuất từ dữ liệu chuẩn hóa để phát lại trên Foxglove.
 
-## Schema chuẩn hóa gồm 6 bảng (v0.1)
+## Schema chuẩn hóa gồm 6 bảng
 
 Schema logic chuyển từ **5 lên 6 bảng**, bổ sung **`sensor_samples.parquet`** để lưu từng lần thu của cảm biến. `frames` lưu mốc tham chiếu của scene, `sensor_samples` lưu lần thu, còn `blobs` lưu các biểu diễn payload của lần thu đó.
 
@@ -11,35 +11,46 @@ Schema logic chuyển từ **5 lên 6 bảng**, bổ sung **`sensor_samples.parq
 | `frames.parquet` | Một mốc tham chiếu trong scene | `frame_id`, `scene_id`, `frame_index`, `timestamp_ns`, `clock_id`, pose tham chiếu nếu có |
 | `sensors.parquet` | Một phiên bản cấu hình hoặc calibration của cảm biến | `sensor_id`, `calibration_id`, `modality`, hệ tọa độ, extrinsic, mô hình camera, intrinsic, distortion, rectification và projection khi áp dụng |
 | `sensor_samples.parquet` | Một lần thu của cảm biến hoặc luồng dữ liệu | `sample_id`, `scene_id`, `sensor_id`, `stream_id`, `calibration_id`, `frame_id`, `timestamp_ns`, `clock_id`, `timestamp_kind`, `start_ns` / `end_ns` nếu nguồn cung cấp, pose tại lúc thu và ID nguồn |
-| `blobs.parquet` | Một biểu diễn của một thành phần payload | `blob_id`, `sample_id`, `component_key`, `encoding`, `codec`, `codec_params`, `storage_ref`, `sha256`, `payload_schema_id`, `derived_from_blob_id` nếu có |
+| `blobs.parquet` | Một biểu diễn của một thành phần payload | `blob_id`, `sample_id`, `component_key`, `encoding`, `codec`, `storage_ref`, `sha256`, `payload_schema_id`, `derived_from_blob_id` nếu có |
 | `annotations.parquet` | Một nhãn hoặc đối tượng dẫn xuất | `annotation_id`, `annotation_type`, tham chiếu `frame_id` hoặc `sample_id`, `coordinate_frame`, dữ liệu theo loại như box 3D, box 2D hoặc tham chiếu mask, `source_fields` |
 | `qa_reports.parquet` | Một kết quả kiểm tra trong một lần chạy | `qa_result_id`, `run_id`, `rule_id`, `stage`, `severity`, `status`, tham chiếu tới đối tượng được kiểm tra, giá trị quan sát, ngưỡng và thông báo |
 
 `sensor_samples.frame_id` có thể để trống khi nguồn chưa gán lần thu vào một frame. `calibration_id` có thể để trống khi chưa xác định được calibration. Timestamp dùng `int64` nanosecond theo miền đồng hồ được ghi trong `clock_id`. `timestamp_kind` phân biệt thời điểm thu với mốc đồng bộ hoặc tham chiếu do nguồn cung cấp.
 
-- `calibration_id` là khóa chính của `sensors` và duy nhất trong toàn kho. Các khóa chính còn lại là `frame_id`, `sample_id`, `blob_id`, `annotation_id` và `qa_result_id`. ID chuẩn hóa giữ ổn định và có namespace theo dataset nguồn. Adapter giữ riêng chỉ số hoặc token nguồn khi có. QA kiểm tra khóa chính và khóa ngoại trên dữ liệu đã ingest.
-- `base_link` theo REP-103, dùng mét và trục `+X` tiến, `+Y` trái, `+Z` lên. Ma trận lưu row-major với `p_target = T_target_from_source @ p_source`. `extrinsic_t_ego` là `T_base_link_from_sensor`, `ego_pose_4x4` là `T_world_from_base_link`. Ma trận cứng có `RᵀR ≈ I`, `det(R) ≈ +1` và hàng cuối `[0, 0, 0, 1]`. Ma trận là 16 phần tử, `intrinsic_k` và `rectification_r` là 9, `projection_p` là 12.
-- Box 3D lưu tâm và kích thước `l, w, h` với 3 phần tử mỗi trường. Hướng chuẩn là quaternion đơn vị `quaternion_xyzw` có 4 phần tử. Tính `yaw` khi downstream cần. Box 2D dùng 4 phần tử `xyxy`.
-- Với nuScenes, đổi Unix microsecond sang nanosecond bằng phép nhân số nguyên. Với KITTI Raw, giữ timestamp gốc và dùng nanosecond theo đồng hồ tương đối của drive nếu mốc UTC chưa được xác minh. Chỉ so timestamp trực tiếp khi cùng `clock_id` hoặc đã có ánh xạ. Các trường ngoài MVP như `start_ns`, `end_ns`, `rectification_r`, `projection_p`, `mask_ref`, `bbox_2d_xyxy` và `payload_schema_id` có thể để `null`.
-- `storage_ref` định vị blob theo `root` (`raw` hoặc `blobs`) và `relative_path` tính từ `data_raw/` hoặc `data_unified/blobs/`. `archive_member` và `record_index` dùng khi cần định vị bên trong archive hoặc container. `codec_params` và `source_fields` chứa JSON khi có dữ liệu bổ sung.
-
 Ví dụ, một lần thu LiDAR Waymo có cùng `sample_id` cho hai return, với `component_key` lần lượt là `return_1` và `return_2`. Bản nén lại của `return_1` giữ `sample_id` và `component_key`, nhận `blob_id` mới và trỏ về blob gốc qua `derived_from_blob_id`.
 
-## Phân quyền module & Git branch
+## Quy ước Git & phối hợp nhóm
 
-| Thành viên | Branch | Module sở hữu |
-| :--- | :--- | :--- |
-| **TV1 – Schema & Adapters** | `feat/tv1-*` | `src/schema.py`, `src/adapters/` |
-| **TV2 – Codecs & Benchmark** | `feat/tv2-*` | `src/codecs/`, `src/benchmark.py`, `tests/` |
-| **TV3 – QA, Pipeline & Viz** | `feat/tv3-*` | `src/qa/`, `src/export_mcap.py`, `dvc.yaml`, `reports/` |
+Repo hoạt động ở chế độ **Public** — **tuyệt đối không commit dữ liệu thô, file nén/MCAP nặng, secret hoặc thông tin cá nhân (PII)**.
+
+- Nhánh tích hợp chính là **`develop`**, nhánh phát hành là **`main`** (không push thẳng vào `main` hoặc `develop`).
+- Quy ước đặt tên nhánh theo dạng **`<type>/<tên>-<task>`**:
+  - `feat/<tên>-<task>` — tính năng mới (ví dụ: `feat/hoangda-schema-adapters`)
+  - `fix/<tên>-<task>` — sửa lỗi
+  - `docs/<tên>-<task>` — tài liệu / spec
+  - `chore/<tên>-<task>` — cấu hình repo, CI, DVC
+  - `exp/<tên>-<task>` — thử nghiệm / benchmark đối chiếu
+- Không khóa cứng module cho từng cá nhân: các thành viên có thể phối hợp và đối chiếu phương án trên cùng data contract, nhưng **mọi PR vào `develop` cần ≥ 1 review** (thay đổi schema 6 bảng cần cả nhóm thống nhất) và **CI xanh**.
 
 Xem toàn bộ quy tắc code, bảo mật và checklist 30 test case trong [`SKILL.md`](./SKILL.md).
 
-## Cài đặt nhanh (Ubuntu - Windows - PowerShell)
+## Cài đặt nhanh (Ubuntu / macOS / Windows PowerShell)
+
+Khuyến nghị dùng [`uv`](https://docs.astral.sh/uv/):
+
+```bash
+uv venv .venv && source .venv/bin/activate
+uv pip install -r requirements.txt
+cp .env.example .env
+pytest -v
+```
+
+Hoặc dùng `venv` + `pip` truyền thống:
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+cp .env.example .env
 pytest -v
 ```
 
@@ -121,6 +132,8 @@ Với nuScenes, dùng `canonical_store_dir("nuscenes")` và `["CAM_FRONT", "LIDA
 Adapter mới kế thừa `BaseDatasetAdapter` và dùng `canonical_store_dir(dataset)` với tên riêng, ví dụ `kitscenes`. Dùng `ingest_snapshot` trong `src/adapters/store.py` để ghi năm bảng theo `TABLE_SCHEMAS`. Truyền danh sách archive nguồn đầy đủ hoặc danh sách rỗng để tắt cache. Mỗi module tự khai báo CLI qua `run_cli` và hỗ trợ `ingest(max_scenes=1, *, force=False)`.
 
 DVC hiện có stage khởi tạo schema cho hai dataset. Chạy trong repo đã được khởi tạo DVC.
+
+## Chạy pipeline tái lập (khi hoàn thiện code)
 
 ```bash
 dvc repro

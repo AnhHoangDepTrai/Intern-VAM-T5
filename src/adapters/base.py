@@ -1,11 +1,11 @@
-"""[TV1] Giao diện chuẩn cho mọi adapter chuyển đổi dataset về schema chung."""
+"""Giao diện chuẩn cho mọi adapter chuyển đổi dataset về schema 6 bảng chung."""
 
 from abc import ABC, abstractmethod
 from pathlib import Path
 
 
 class BaseDatasetAdapter(ABC):
-    """Mỗi dataset (nuScenes, KITTI, Waymo, PHENIKAA) kế thừa lớp này."""
+    """Mỗi dataset (nuScenes, KITTI Raw, Waymo, PHENIKAA, KITScenes) kế thừa lớp này."""
 
     def __init__(
         self, raw_dir: Path, store_dir: Path | None = None, *, out_dir: Path | None = None
