@@ -20,7 +20,7 @@ class RawCodec(BaseCodec):
     extension = "raw"
 
     def _compress(self, payload, params, meta):
-        return payload.tobytes() if isinstance(payload, np.ndarray) else bytes(payload)
+        return _to_bytes(payload, meta)
 
     def _decompress(self, encoded, params, meta):
         return encoded
@@ -33,8 +33,7 @@ class ZstdCodec(BaseCodec):
     default_params: ClassVar[dict] = {"level": 3}
 
     def _compress(self, payload, params, meta):
-        data = payload.tobytes() if isinstance(payload, np.ndarray) else payload
-        return zstd.ZstdCompressor(level=params["level"]).compress(data)
+        return zstd.ZstdCompressor(level=params["level"]).compress(_to_bytes(payload, meta))
 
     def _decompress(self, encoded, params, meta):
         try:
@@ -58,10 +57,7 @@ class KedecCodec(BaseCodec):
     def _compress(self, payload, params, meta):
         encode_points, _, config_class = _load_kedec()
         columns, scale = _layout(meta)
-        if isinstance(payload, np.ndarray):
-            if payload.dtype != np.float32 or payload.shape[1:] != (columns,):
-                raise ValueError(f"Cần mảng float32 (N, {columns}): {meta['blob_id']}")
-            payload = payload.tobytes()
+        payload = _to_bytes(payload, meta)
         if len(payload) % (4 * columns):
             raise ValueError(f"Kích thước không khớp {meta['encoding']}: {meta['blob_id']}")
         points = np.frombuffer(payload, "<f4").reshape(-1, columns)
@@ -112,8 +108,18 @@ def _load_kedec():
 
 def _layout(meta):
     if meta["encoding"] not in LIDAR_LAYOUTS:
-        raise ValueError(f"KEDec không hỗ trợ {meta['encoding']}: {meta['blob_id']}")
+        raise ValueError(f"{meta['encoding']} không phải định dạng LiDAR: {meta['blob_id']}")
     return LIDAR_LAYOUTS[meta["encoding"]]
+
+
+def _to_bytes(payload, meta):
+    """Mảng phải đúng bố cục mà encoding khai báo, nếu không dòng blobs sẽ mô tả sai dữ liệu."""
+    if not isinstance(payload, np.ndarray):
+        return bytes(payload)
+    columns = _layout(meta)[0]
+    if payload.dtype != np.float32 or payload.shape[1:] != (columns,):
+        raise ValueError(f"Cần mảng float32 (N, {columns}): {meta['blob_id']}")
+    return payload.tobytes()
 
 
 def _attributes(features, columns, scale):

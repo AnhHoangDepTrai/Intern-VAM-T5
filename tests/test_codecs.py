@@ -76,6 +76,17 @@ def test_array_keeps_dtype_and_shape(name):
     assert np.array_equal(restored, points)
 
 
+@pytest.mark.parametrize("name", ["raw", "zstd"])
+@pytest.mark.parametrize(
+    ("array", "encoding"),
+    [(smooth_image(), "png"), (np.zeros((9, 4), np.float64), "kitti_f32x4"), (np.zeros((9, 5), "<f4"), "kitti_f32x4")],
+)
+def test_array_must_match_encoding(name, array, encoding):
+    # Nếu cho qua, dòng blobs ghi encoding png nhưng byte bên trong lại là pixel thô.
+    with pytest.raises(ValueError):
+        get_codec(name).encode(array, source(encoding))
+
+
 @pytest.mark.parametrize("gray", [False, True])
 @pytest.mark.parametrize("name", ["png", "webp_lossless"])
 def test_lossless_pixels(name, gray):
