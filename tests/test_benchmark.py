@@ -1,17 +1,23 @@
 """Kiểm thử benchmark trên kho giả có ảnh và LiDAR thật sự đọc được."""
 
 import csv
+import os
 import sys
+import tracemalloc
 from hashlib import sha256
 from pathlib import Path
 
 import cv2
+import numpy as np
 import pyarrow.parquet as pq
 import pytest
 import yaml
 
-from src.benchmark import COLUMNS, load_config, main, measure
-from tests.test_codecs import lidar_bytes, smooth_image
+from src import benchmark
+from src.benchmark import COLUMNS, _run, load_config, main, measure
+from src.codecs.lidar_codecs import RawCodec
+from src.codecs.registry import get_codec
+from tests.test_codecs import lidar_bytes, smooth_image, source
 from tests.test_qa import _build_valid_store, _write_table
 
 
@@ -111,6 +117,99 @@ def test_missing_package_is_not_run(config, monkeypatch):
     assert row["comp_bytes"] == ""
 
 
+def test_unknown_stream_has_clear_reason(config):
+    config["datasets"]["kitti"]["lidar"] = ["LIDAR_TPO"]
+    row = measure_lidar(config, "zstd")
+    assert row["status"] == "FAIL"
+    assert "Không có mẫu nào của LIDAR_TPO" in row["reason"]
+
+
+class ChangedPoints(RawCodec):
+    """Codec giả: cộng thêm `shift` vào một ô của điểm đầu tiên khi giải nén."""
+
+    def __init__(self, lossless, column, shift):
+        self.is_lossless, self.column, self.shift = lossless, column, shift
+
+    def _decompress(self, encoded, params, meta):
+        points = np.frombuffer(encoded, "<f4").reshape(-1, 4).copy()
+        points[0, self.column] += self.shift
+        return points.tobytes()
+
+
+def run_lidar(codec):
+    protocol = {"warmup_runs": 0, "repeat_runs": 1, "max_error_cm": 2.0}
+    payload = np.zeros((100, 4), "<f4").tobytes()
+    return _run(codec, [(source(), payload, len(payload))], "lidar", {}, protocol)
+
+
+def test_lossless_codec_with_changed_output_fails():
+    # Lệch 0.1 mm vẫn dưới ngưỡng 2 cm, nhưng codec này đã hứa không mất dữ liệu.
+    result = run_lidar(ChangedPoints(lossless=True, column=0, shift=0.0001))
+    assert (result["status"], result["exact_match"]) == ("FAIL", False)
+
+
+def test_lidar_error_numbers():
+    # Một trong 100 điểm lệch 1 cm: lớn nhất 1 cm, RMS là 1 / căn(100) = 0.1 cm.
+    result = run_lidar(ChangedPoints(lossless=False, column=1, shift=0.01))
+    assert result["status"] == "PASS"
+    assert (result["max_error_cm"], result["rmse_cm"]) == (1.0, 0.1)
+
+
+def test_changed_intensity_is_an_error():
+    with pytest.raises(ValueError, match="cường độ"):
+        run_lidar(ChangedPoints(lossless=False, column=3, shift=0.01))
+
+
+def run_camera(codec, image, params, **protocol):
+    protocol = {"warmup_runs": 0, "repeat_runs": 1, **protocol}
+    return _run(get_codec(codec), [(source("png"), image, 1000)], "camera", params, protocol)
+
+
+def test_psnr_matches_opencv():
+    image = np.random.default_rng(3).integers(0, 255, (64, 96, 3), dtype=np.uint8)
+    result = run_camera("jpeg", image, {"quality": 50})
+    encoded, record = get_codec("jpeg").encode(image, source("png"), {"quality": 50})
+    restored = get_codec("jpeg").decode(encoded, record)
+    gray = [cv2.cvtColor(i, cv2.COLOR_BGR2GRAY) for i in (image, restored)]
+    assert result["psnr_db"] == pytest.approx(cv2.PSNR(image, restored), abs=0.01)
+    assert result["psnr_gray_db"] == pytest.approx(cv2.PSNR(*gray), abs=0.01)
+    # JPEG và WebP lưu màu ở nửa độ phân giải nên hai số khác hẳn nhau.
+    assert result["psnr_gray_db"] > result["psnr_db"] + 1
+
+
+def test_timing_skips_warmup(monkeypatch):
+    # Mỗi lượt gọi đồng hồ 3 lần. Lượt chạy thử mất 1000 s, ba lượt sau nén 1, 2, 3 ms.
+    clock = iter([0, 1000, 2000, 0, 0.001, 0.005, 0, 0.002, 0.006, 0, 0.003, 0.007])
+    monkeypatch.setattr(benchmark, "perf_counter", lambda: next(clock))
+    result = run_camera("png", smooth_image(), {"compression": 1}, warmup_runs=1, repeat_runs=3)
+    assert (result["encode_ms_median"], result["encode_ms_p95"]) == (2.0, 2.9)
+    assert result["decode_ms_median"] == 4.0
+
+
+def test_quality_check_does_not_inflate_peak_ram():
+    # RAM cao nhất phải là của codec, không phải của phép tính PSNR.
+    image = np.zeros((1000, 1000, 3), np.uint8)
+    tracemalloc.start()
+    try:
+        run_camera("png", image, {"compression": 1})
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 4 * image.nbytes
+
+
+def _die(*args):
+    os._exit(3)
+
+
+def test_dead_worker_is_reported(config, monkeypatch):
+    monkeypatch.setattr(benchmark, "measure", _die)
+    config["profiles"].pop("camera")
+    (row,) = benchmark.run_benchmark(config)
+    assert (row["status"], row["profile"]) == ("FAIL", "zstd_l3")
+    assert "dừng đột ngột" in row["reason"]
+
+
 def test_damaged_source_fails(config):
     dataset = config["datasets"]["kitti"]
     row = next(
@@ -124,8 +223,6 @@ def test_damaged_source_fails(config):
 
 
 def test_repository_config_uses_known_codecs():
-    from src.codecs.registry import get_codec
-
     config = load_config(Path(__file__).parents[1] / "configs" / "benchmark.yaml")
     assert set(config["datasets"]) == {"kitti", "nuscenes"}
     names = {p["name"]: p["codec"] for group in config["profiles"].values() for p in group}

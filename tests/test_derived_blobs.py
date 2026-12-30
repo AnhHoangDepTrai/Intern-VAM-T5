@@ -1,5 +1,7 @@
 """Kiểm thử ghi bản nén vào kho bằng kho giả của test QA."""
 
+from pathlib import Path
+
 import pyarrow.parquet as pq
 import pytest
 
@@ -93,7 +95,9 @@ def test_crash_while_writing_keeps_old_table(store, monkeypatch):
     before = rows(store_dir)
     meta, payload = lidar(store_dir, raw_root)
 
-    def crash(*args, **kwargs):
+    def crash(table, path, **kwargs):
+        # Hỏng giữa lúc ghi: file đã có vài byte rồi mới lỗi.
+        Path(path).write_bytes(b"PAR1")
         raise OSError("disk full")
 
     monkeypatch.setattr(pq, "write_table", crash)

@@ -3,6 +3,9 @@
 Mỗi dòng là một tổ hợp dataset, luồng và profile. Thời gian tính cho cả encode() và decode(),
 gồm SHA-256 và metadata mà pipeline luôn phải làm. ratio và saving_pct so với file gốc trên đĩa,
 vì ảnh nuScenes đã là JPEG nên so với ảnh đã giải nén sẽ cho tỷ lệ nén ảo.
+
+psnr_gray_db đo riêng độ sáng. JPEG và WebP có mất dữ liệu lưu màu ở nửa độ phân giải, nên với
+ảnh màu KITTI psnr_db chỉ khoảng 28 dB trong khi độ sáng đạt 36-42 dB.
 """
 
 import csv
@@ -17,7 +20,9 @@ from multiprocessing import get_context
 from pathlib import Path
 from time import perf_counter
 
+import cv2
 import numpy as np
+import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 import yaml
@@ -32,7 +37,7 @@ COLUMNS = [
     "dataset", "modality", "stream", "profile", "codec", "params", "lossless", "status", "reason",
     "samples", "source_disk_bytes", "decoded_raw_bytes", "comp_bytes", "ratio", "saving_pct",
     "encode_ms_median", "encode_ms_p95", "decode_ms_median", "decode_ms_p95", "peak_ram_mb",
-    "exact_match", "psnr_db", "max_error_cm", "rmse_cm", "cpu", "os", "python",
+    "exact_match", "psnr_db", "psnr_gray_db", "max_error_cm", "rmse_cm", "cpu", "os", "python",
 ]  # fmt: skip
 
 
@@ -76,7 +81,9 @@ def _load_samples(config: dict, dataset: str, modality: str, stream: str) -> lis
     chosen = (pc.field("scene_id") == source["scene_id"]) & (pc.field("stream_id") == stream)
     samples = pq.read_table(store / "sensor_samples.parquet", filters=chosen).to_pylist()
     times = {row["sample_id"]: row["timestamp_ns"] for row in samples}
-    originals = pc.field("derived_from_blob_id").is_null() & pc.field("sample_id").isin(list(times))
+    originals = pc.field("derived_from_blob_id").is_null() & pc.field("sample_id").isin(
+        pa.array(list(times), pa.string())
+    )
     blobs = pq.read_table(store / "blobs.parquet", filters=originals).to_pylist()
     if not blobs:
         raise ValueError(f"Không có mẫu nào của {stream} trong {source['scene_id']}")
@@ -102,6 +109,22 @@ def _load_samples(config: dict, dataset: str, modality: str, stream: str) -> lis
     return loaded
 
 
+def _noise(original: np.ndarray, restored: np.ndarray) -> float:
+    """Sai số bình phương trung bình trên thang 0-1. Dùng OpenCV vì NumPy phải tạo mảng float64
+    lớn hơn ảnh 8 lần, làm peak_ram_mb đo nhầm bước so sánh thay vì codec."""
+    peak = float(np.iinfo(original.dtype).max)
+    return cv2.norm(original, restored, cv2.NORM_L2SQR) / original.size / peak**2
+
+
+def _psnr(noise: list[float]) -> float | str:
+    mean = float(np.mean(noise))
+    return round(-10 * float(np.log10(mean)), 2) if mean else "inf"
+
+
+def _gray(image: np.ndarray) -> np.ndarray:
+    return image if image.ndim == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+
+
 def _compare_lidar(original: bytes, restored: bytes, encoding: str) -> np.ndarray:
     """Khoảng lệch 3D của từng điểm, tính bằng cm."""
     columns = LIDAR_LAYOUTS[encoding][0]
@@ -112,7 +135,7 @@ def _compare_lidar(original: bytes, restored: bytes, encoding: str) -> np.ndarra
 
 
 def _run(codec, samples: list[tuple], modality: str, params: dict, config: dict) -> dict:
-    encode_ms, decode_ms, errors, squared = [], [], [], []
+    encode_ms, decode_ms, errors, noise, gray_noise = [], [], [], [], []
     raw_size = comp_size = 0
     exact = True
     for index, (meta, payload, _) in enumerate(samples):
@@ -130,8 +153,8 @@ def _run(codec, samples: list[tuple], modality: str, params: dict, config: dict)
         same = restored == payload if modality == "lidar" else np.array_equal(restored, payload)
         exact &= same
         if modality == "camera":
-            peak = float(np.iinfo(payload.dtype).max)
-            squared.append(np.mean((restored.astype(np.float64) - payload) ** 2) / peak**2)
+            noise.append(_noise(payload, restored))
+            gray_noise.append(_noise(_gray(payload), _gray(restored)))
         elif not same:
             errors.append(_compare_lidar(payload, restored, meta["encoding"]))
 
@@ -151,8 +174,7 @@ def _run(codec, samples: list[tuple], modality: str, params: dict, config: dict)
         "status": "PASS",
     }
     if modality == "camera":
-        noise = float(np.mean(squared))
-        result["psnr_db"] = round(-10 * np.log10(noise), 2) if noise else "inf"
+        result.update(psnr_db=_psnr(noise), psnr_gray_db=_psnr(gray_noise))
     else:
         distance = np.concatenate(errors) if errors else np.zeros(1)
         result["max_error_cm"] = round(float(distance.max()), 3)
