@@ -249,4 +249,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    # Khi chuyển hướng output, Windows dùng cp1252 và lỗi in chữ tiếng Việt sẽ làm mất kết quả đo.
+    sys.stdout.reconfigure(encoding="utf-8")
     sys.exit(main())

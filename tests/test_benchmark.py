@@ -2,6 +2,7 @@
 
 import csv
 import os
+import subprocess
 import sys
 import tracemalloc
 from hashlib import sha256
@@ -229,3 +230,12 @@ def test_repository_config_uses_known_codecs():
     assert {"raw", "zstd_l3", "kedec_default", "png_l3", "webp_lossless", "webp_q75", "jpeg_q90"} <= set(names)
     for codec in names.values():
         get_codec(codec)
+
+
+def test_cli_prints_vietnamese_when_redirected():
+    # Trên Windows, output chuyển hướng dùng cp1252 và không in được chữ "Đ".
+    env = {**os.environ, "PYTHONUTF8": "0", "PYTHONIOENCODING": "cp1252"}
+    command = [sys.executable, "-m", "src.benchmark", "--help"]
+    result = subprocess.run(command, cwd=Path(__file__).parents[1], env=env, capture_output=True, check=False)
+    assert result.returncode == 0, result.stderr.decode(errors="replace")
+    assert "Đo codec" in result.stdout.decode("utf-8")
