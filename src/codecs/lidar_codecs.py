@@ -1,8 +1,43 @@
-"""[TV2] Nén/giải nén point cloud LiDAR trong RAM để benchmark nhanh và nhẹ."""
+"""[TV2] Codec LiDAR và hàm đo nhanh Zstd trong RAM."""
 
 import time
+from typing import ClassVar
 
+import numpy as np
 import zstandard as zstd
+
+from src.codecs.base import BaseCodec
+
+
+class RawCodec(BaseCodec):
+    """Giữ nguyên byte, làm mốc so sánh trong benchmark."""
+
+    name = "raw"
+    is_lossless = True
+    extension = "raw"
+
+    def _compress(self, payload, params, meta):
+        return payload.tobytes() if isinstance(payload, np.ndarray) else bytes(payload)
+
+    def _decompress(self, encoded, params, meta):
+        return encoded
+
+
+class ZstdCodec(BaseCodec):
+    name = "zstd"
+    is_lossless = True
+    extension = "zst"
+    default_params: ClassVar[dict] = {"level": 3}
+
+    def _compress(self, payload, params, meta):
+        data = payload.tobytes() if isinstance(payload, np.ndarray) else payload
+        return zstd.ZstdCompressor(level=params["level"]).compress(data)
+
+    def _decompress(self, encoded, params, meta):
+        try:
+            return zstd.ZstdDecompressor().decompress(encoded)
+        except zstd.ZstdError as error:
+            raise ValueError(f"Dữ liệu Zstd hỏng: {meta['blob_id']}") from error
 
 
 def benchmark_zstd(raw_bytes: bytes, level: int = 3) -> dict:
