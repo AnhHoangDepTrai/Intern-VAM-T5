@@ -37,8 +37,9 @@ stages:
     deps:
       - src/codecs/
       - src/benchmark.py
+      - configs/benchmark.yaml
     metrics:
-      - reports/codec_benchmark.csv:
+      - reports/benchmark_mvp_baseline.csv:
           cache: false
   export_mcap:
     cmd: python3 -m src.export_mcap

@@ -1,0 +1,32 @@
+# Giao thức đo chung của nhóm. Đường dẫn tính từ thư mục gốc dự án.
+warmup_runs: 1          # Chạy thử trên mẫu đầu, không tính vào kết quả
+repeat_runs: 3
+samples_per_stream: 20  # Lấy rải đều cả cảnh
+max_error_cm: 2.0       # Ngưỡng của mentor cho LiDAR có làm tròn
+
+datasets:
+  kitti:
+    store: data_unified/tables/kitti
+    raw_root: data_raw
+    scene_id: kitti:2011_09_26_drive_0001_sync
+    lidar: [velodyne_points]
+    camera: [image_00, image_02]  # Một camera xám, một camera màu
+  nuscenes:
+    store: data_unified/tables/nuscenes
+    raw_root: data_raw
+    scene_id: nuscenes:v1.0-mini:cc8c0bf57f984915a77078b10eb33198
+    lidar: [LIDAR_TOP]
+    camera: [CAM_FRONT]
+
+profiles:
+  lidar:
+    - { name: raw, codec: raw }
+    - { name: zstd_l1, codec: zstd, params: { level: 1 } }
+    - { name: zstd_l3, codec: zstd, params: { level: 3 } }
+    - { name: kedec_default, codec: kedec }
+  camera:
+    - { name: png_l3, codec: png, params: { compression: 3 } }
+    - { name: webp_lossless, codec: webp_lossless }
+    - { name: webp_q90, codec: webp_lossy, params: { quality: 90 } }
+    - { name: webp_q75, codec: webp_lossy, params: { quality: 75 } }
+    - { name: jpeg_q90, codec: jpeg, params: { quality: 90 } }
