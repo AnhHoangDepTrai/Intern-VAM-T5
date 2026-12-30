@@ -1,0 +1,41 @@
+version: "0.1.0"
+rules:
+  QA_SCHEMA_001:
+    name: core_tables_schema_and_geometry_lengths
+    severity: ERROR
+    enabled: true
+    check_metadata: true
+    allow_empty_annotations: true
+  QA_LINK_001:
+    name: primary_and_foreign_key_integrity
+    severity: ERROR
+    enabled: true
+  QA_TIME_001:
+    name: monotonic_timestamp_per_stream
+    severity: ERROR
+    enabled: true
+    strict: false
+  QA_CALIB_001:
+    name: valid_se3_intrinsics_and_box3d
+    severity: ERROR
+    enabled: true
+    se3_tol: 1.0e-3
+    quat_tol: 1.0e-3
+    min_focal: 0.0
+    min_box_dim: 0.0
+  QA_BLOB_001:
+    name: safe_storage_ref_and_sha256
+    severity: ERROR
+    enabled: true
+    verify_sha256: true
+    verify_raw_bytes: true
+  QA_SENSOR_001:
+    name: lidar_finite_and_non_empty
+    severity: ERROR
+    enabled: true
+    # Mapping encoding -> số cột float32 trên mỗi điểm LiDAR
+    lidar_encodings:
+      kitti_f32x4: 4
+      nuscenes_f32x5: 5
+    # 0 = kiểm tra toàn bộ blob LiDAR; > 0 = giới hạn số blob kiểm tra nhanh
+    max_lidar_blobs: 0
