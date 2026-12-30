@@ -10,6 +10,10 @@ import numpy as np
 REQUIRED_META = ("dataset", "blob_id", "sample_id", "component_key", "encoding")
 
 
+class CodecUnavailableError(RuntimeError):
+    """Chưa cài thư viện của một codec tùy chọn. Benchmark ghi NOT RUN thay cho FAIL."""
+
+
 class BaseCodec(ABC):
     """Lớp con chỉ cần nén và giải nén. Metadata và các bước kiểm tra nằm ở đây."""
 

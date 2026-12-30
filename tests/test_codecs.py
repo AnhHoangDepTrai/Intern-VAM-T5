@@ -1,11 +1,13 @@
 """Kiểm thử codec bằng dữ liệu tự tạo, không cần data_raw/."""
 
 import json
+import sys
 
 import cv2
 import numpy as np
 import pytest
 
+from src.codecs.base import CodecUnavailableError
 from src.codecs.camera_codecs import benchmark_image_codec
 from src.codecs.registry import get_codec
 from src.schema import CORE_SCHEMAS
@@ -45,6 +47,7 @@ def source(encoding="kitti_f32x4"):
 CASES = [
     ("raw", lidar_bytes()),
     ("zstd", lidar_bytes()),
+    ("kedec", lidar_bytes()),
     ("png", smooth_image()),
     ("jpeg", smooth_image()),
     ("webp_lossless", smooth_image()),
@@ -188,3 +191,56 @@ def test_encode_needs_an_original_blob(change):
 def test_benchmark_helper_handles_gray_images(ext, params):
     result = benchmark_image_codec(smooth_image(gray=True), ext, params)
     assert result["psnr"] == "inf"
+
+
+@pytest.mark.parametrize(("encoding", "columns"), [("kitti_f32x4", 4), ("nuscenes_f32x5", 5)])
+def test_kedec_within_2cm(encoding, columns):
+    payload = lidar_bytes(columns)
+    encoded, record = get_codec("kedec").encode(payload, source(encoding))
+    restored = np.frombuffer(get_codec("kedec").decode(encoded, record), "<f4").reshape(-1, columns)
+    points = np.frombuffer(payload, "<f4").reshape(-1, columns)
+    # So từng dòng nên cũng kiểm luôn thứ tự điểm, thứ mà KEDec tự xếp lại.
+    assert np.array_equal(restored[:, 3:], points[:, 3:])
+    assert np.linalg.norm(restored[:, :3].astype("f8") - points[:, :3], axis=1).max() <= 0.02
+    assert not get_codec("kedec").is_lossless
+    assert record["encoding"] == encoding
+
+
+def lidar_with(column, value):
+    points = np.frombuffer(lidar_bytes(), "<f4").reshape(-1, 4).copy()
+    points[5, column] = value
+    return points.tobytes()
+
+
+@pytest.mark.parametrize("value", [np.nan, np.inf])
+def test_kedec_rejects_nan(value):
+    # KEDec tự bỏ điểm NaN mà không báo, nên phải chặn từ đầu.
+    with pytest.raises(ValueError, match="NaN"):
+        get_codec("kedec").encode(lidar_with(0, value), source())
+
+
+@pytest.mark.parametrize("value", [0.123, -0.01, 3.0])
+def test_kedec_rejects_uneven_intensity(value):
+    with pytest.raises(ValueError, match="ường độ"):
+        get_codec("kedec").encode(lidar_with(3, value), source())
+
+
+@pytest.mark.parametrize(
+    ("payload", "encoding", "params"),
+    [
+        (lidar_bytes()[:-1], "kitti_f32x4", None),
+        (lidar_bytes(), "png", None),
+        (np.zeros((9, 4), np.float64), "kitti_f32x4", None),
+        (lidar_bytes(), "kitti_f32x4", {"range_step_m": -1}),
+    ],
+)
+def test_kedec_rejects_wrong_layout(payload, encoding, params):
+    with pytest.raises(ValueError):
+        get_codec("kedec").encode(payload, source(encoding), params)
+
+
+def test_kedec_missing_package(monkeypatch):
+    monkeypatch.setitem(sys.modules, "py123d.common.io.lidar.kedec_lidar_io", None)
+    with pytest.raises(CodecUnavailableError, match="pip install --no-deps py123d"):
+        get_codec("kedec").encode(lidar_bytes(), source())
+    assert issubclass(CodecUnavailableError, RuntimeError)

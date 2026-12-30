@@ -11,4 +11,5 @@ pytest>=8.0
 dvc>=3.50
 # Tuy chon theo codec/viewer:
 # laspy[laszip]>=2.5
+# KEDec (LiDAR): pip install msgpack && pip install --no-deps py123d==0.8.0
 # open3d>=0.18

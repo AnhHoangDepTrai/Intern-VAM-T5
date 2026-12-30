@@ -7,13 +7,14 @@ from src.codecs.camera_codecs import (
     WebpLosslessCodec,
     WebpLossyCodec,
 )
-from src.codecs.lidar_codecs import RawCodec, ZstdCodec
+from src.codecs.lidar_codecs import KedecCodec, RawCodec, ZstdCodec
 
 _CODECS = {
     codec.name: codec
     for codec in (
         RawCodec(),
         ZstdCodec(),
+        KedecCodec(),
         PngCodec(),
         JpegCodec(),
         WebpLosslessCodec(),
