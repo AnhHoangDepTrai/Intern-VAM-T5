@@ -1,260 +1,279 @@
-# Roadmap 4 tuần · Team 5 – Data Engineering & Quality
+d# ROADMAP 4 TUẦN — TEAM 5: DATA ENGINEERING & QUALITY
 
-**Dự án E2E Data Foundation & Scenario Intelligence** · [Intern-VAM-T5](https://github.com/AnhHoangDepTrai/Intern-VAM-T5)  
-**Nhóm** Đỗ Anh Hoàng, Nguyễn Huy Tấn, Nguyễn Thanh Tùng  
-**Thời gian** 28/12/2026 – 24/01/2027, tương ứng tuần 2–5 của kỳ thực tập.
+**Dự án:** E2E Data Foundation & Scenario Intelligence  
+**Repository:** [Intern-VAM-T5](https://github.com/AnhHoangDepTrai/Intern-VAM-T5)  
+**Thành viên:** Đỗ Anh Hoàng, Nguyễn Huy Tấn, Nguyễn Thanh Tùng  
+**Thời gian thực hiện:** 4 tuần (`28/12/2026 – 24/01/2027`, tương ứng **Week 2 → Week 5** của kỳ thực tập; kế thừa tuần 1 khảo sát ban đầu)  
+**Mục tiêu cốt lõi:** Chốt **MVP chạy được luồng demo E2E ngay cuối Week 2**, sau đó dùng **Week 3–5** để đào sâu kỹ thuật, đối chiếu đa góc nhìn, tối ưu nén/chất lượng, sửa lỗi và bàn giao bản `v1.0` tái lập được.
 
-**Cập nhật ngày 29/12/2026.** Nhóm đã nhập KITTI Raw và nuScenes mini theo schema v0.1. Việc tiếp theo để đạt M1 là đọc payload từ `storage_ref`, ghép codec với QA và xuất một scene của mỗi dataset sang MCAP để kiểm tra trên Foxglove hoặc Lichtblick.
+---
 
-| Tuần | Thời gian | Mốc nghiệm thu | Điều phối | Trạng thái |
-| :--- | :--- | :--- | :--- | :--- |
-| 2 | 28/12/2026 – 03/01/2027 | M1 · Demo từ dữ liệu thô đến playback | Hoàng | Đang thực hiện |
-| 3 | 04/01 – 10/01/2027 | M2 · Chuyển đổi hai chiều và benchmark | Tấn | Kế hoạch |
-| 4 | 11/01 – 17/01/2027 | M3 · QA, tích hợp, đóng băng tính năng và schema | Tùng | Kế hoạch |
-| 5 | 18/01 – 24/01/2027 | M4 · Chạy lại trên môi trường sạch và bàn giao v1.0 | Cả nhóm | Kế hoạch |
+## 1\. Triết lý làm việc & cơ chế phối hợp nhóm
 
-## 1. Hiện trạng và cách chạy
+Thay vì chia cứng từng module khép kín cho từng cá nhân (dễ lệch tải, sinh góc nhìn chủ quan và mất bức tranh tổng thể), nhóm vận hành theo cơ chế **Mục tiêu chung – Thực thi linh hoạt – Đối chiếu đa chiều**:
 
-### Kết quả trên dữ liệu mẫu
+1. **Chung mục tiêu theo chặng, không ép cách làm chi tiết:**  
+   Mỗi tuần có mục tiêu, đầu ra và tiêu chí nghiệm thu rõ ràng cho **cả 3 thành viên**. Nhóm chủ động chia nhỏ việc theo sức thực tế ở từng chặng, hỗ trợ chéo ngay khi có khâu chậm tiến độ.  
+2. **Đa góc nhìn & tranh biện bằng số liệu (`Compare & Align`):**  
+   Với các bài toán có nhiều cách tiếp cận (thiết kế schema, chiến lược nén/tối ưu, ngưỡng QA), các thành viên đều có thể đề xuất hoặc thử nghiệm song song trên **cùng bộ khung & cùng tập dữ liệu mẫu**, sau đó họp đối chiếu để chọn phương án tốt nhất dựa trên số đo thực tế thay vì cảm tính.  
+3. **Mọi thành viên đều nắm toàn cảnh hệ thống:**  
+   - Mọi Pull Request vào `develop` cần **ít nhất 1–2 thành viên còn lại review** (vừa bắt lỗi sớm, vừa đảm bảo cả 3 đều hiểu code toàn hệ thống).  
+   - **Luân phiên vai trò Điều phối tích hợp (Integrator)** mỗi tuần để đảm bảo bản demo/merge cuối tuần chạy trơn tru, tránh "cha chung không ai quản" và tránh dồn gánh nặng lên một người.  
+4. **Quy tắc Git & an toàn dữ liệu:**  
+   - Dùng nhánh `develop` làm nhánh tích hợp, chỉ merge vào `main` khi đạt chuẩn release; không push thẳng `main`.  
+   - Không commit dữ liệu thô, file `.mcap`/blob lớn, hay secret lên Git.  
+   - Đánh giá trung thực theo 5 trạng thái: **`PASS` / `FAIL` / `WARN` / `N/A` / `NOT RUN`** (không đánh dấu `PASS` cho phần chưa chạy hoặc mock).
 
-Đã đối chiếu schema của 12 file Parquet trong `data_unified/tables/` với [TABLE_SCHEMAS](./src/schema.py). Số liệu dưới đây áp dụng cho toàn bộ mẫu P0 tại thời điểm cập nhật, trước khi bổ sung các phiên bản blob nén.
+---
 
-| Dataset | Scene / drive | `frames` | `sensors` | `sensor_samples` | `blobs` | `annotations` | `qa_reports` |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| KITTI Raw | 3 | 895 | 6 | 5.366 | 5.366 | 5.297 | 0 |
-| nuScenes v1.0-mini | 10 | 404 | 120 | 31.206 | 31.206 | 18.538 | 0 |
+## 2\. Phạm vi, Dữ liệu sẵn có & Phân tầng ưu tiên
 
-- **KITTI Raw** có 891 scan Velodyne. Drive `0009` thiếu cả file và timestamp LiDAR tại chỉ số 177–180. Adapter giữ đủ frame, ảnh, OXTS và nhãn liên quan. Dùng trường hợp này để kiểm tra QA phát hiện thiếu modality mà vẫn giữ đúng chỉ số.
-- **nuScenes** có 404 frame tham chiếu và 31.206 lần thu, gồm cả sweep ngoài keyframe. Đếm theo `sample_id` khi kiểm tra độ phủ cảm biến. Cột `sensors` trong bảng trên đếm các phiên bản calibration.
-- **Kiểm thử** có 53 test đạt khi chạy `python -m pytest -q`. Hai bảng `qa_reports` hiện có 0 dòng vì bước QA đầy đủ đang chờ tích hợp. Trạng thái nghiệm thu QA là `NOT RUN`.
+- **Nguyên tắc kỹ thuật:** Không huấn luyện mô hình AI; không tự chế thuật toán nén lõi hay container nhị phân từ con số 0 — tập trung **chuẩn hóa schema, phối hợp/tối ưu trên chuẩn công nghiệp có sẵn và chứng minh bằng thực nghiệm**.  
+- **Kho dữ liệu chung (\~19 GB đã gom sẵn trên Google Drive Private):**  
+  Nhóm đã chuẩn bị sẵn đầy đủ 5 bộ dữ liệu mẫu: `KITTI Raw` (\~3.5 GB), `nuScenes v1.0-mini` (\~3.9 GB), `Waymo Perception v1.4.3` (\~3.9 GB), `KITScenes Sample` (\~4.9 GB), `PHENIKAA Mini + Calib` (\~3.5 GB), cùng mã nguồn tham khảo `phenikaa-devkit` và `Py123d` *(lưu ý: `Py123d` là thư viện/chuẩn Arrow tham khảo, không phải dataset thô)*.  
+  - Cả nhóm dùng chung **1 file `configs/sample_manifest.yaml`** có đường dẫn chuẩn, danh sách scene/frame và checksum SHA-256.  
+  - Trên máy Ubuntu 100 GB, mỗi thành viên chỉ tải về local đúng bộ đang cần chạy (ưu tiên `KITTI + nuScenes` \~7.4 GB trước), luôn giữ trống tối thiểu 15–20 GB.
 
-### Lệnh đang dùng được
+| Mức ưu tiên | Phạm vi cụ thể |
+| :---- | :---- |
+| **Bắt buộc (`P0`)** | • **2 dataset chuẩn hóa hai chiều hoàn chỉnh:** `KITTI` \+ `nuScenes` (trong phạm vi trường đã công bố).<br>• **Canonical Schema (`Parquet` 5 bảng \+ sensor blobs/refs)** & **Conventions** (tọa độ, timestamp, calibration).<br>• **Nén & Benchmark 4 trục:** `Zstd` (LiDAR), `PNG`/`JPEG`/`WebP` (Camera) \+ so sánh `Parquet`/`Feather`.<br>• **QA Engine** (5 nhóm rule) \+ **Fault Injection** \+ **Release Gate** (`exit code != 0` khi có lỗi blocking).<br>• **Trực quan hóa:** xuất `.mcap` mở trên **Foxglove Studio** *(hoặc **Lichtblick** open-source)* gồm Camera, LiDAR, TF, FoV, 3D box, timestamps, playback & QA overlay.<br>• **Đóng gói & tái lập:** CLI, Docker (mount raw `read-only`), ≥30 test cases tự động, 4 Deliverables tài liệu. |
+| **Nên có (`P1`)** | • Codec mở rộng: **`LAZ`**, **`Cloudini`**, **`AVI`** (video camera), **`MCAP` chunk compression** (`none/LZ4/Zstd`), và thử nghiệm tối ưu đối chứng (**tách cột `SoA` \+ quantization/delta \+ `Zstd`**).<br>• **Adapter bổ sung:** ưu tiên **`PHENIKAA`** (forward \+ kiểm chứng `.laz`/calibration).<br>• **Real-time streaming cơ bản** (Foxglove WebSocket phát lại `.mcap`) & **1 trang Summary Report tĩnh (`reports/summary_report.html`)** gộp kết quả QA \+ biểu đồ nén.<br>• **Tích hợp liên team** (`HDMap`, `VAM`, `Neural Rendering`, `Scene Intelligence` — dữ liệu thật nếu có, hoặc mock gắn nhãn `MOCK` minh bạch) \+ `DVC` pipeline tối giản. |
+| **Mở rộng (`P2`)** | • **`KEDec`** (nếu cài đặt và kiểm chứng hợp lệ; nếu không thì ghi rõ lý do & trạng thái `NOT RUN`).<br>• Mở rộng đọc/convert thêm **`Waymo`** và **`KITScenes`** *(không để chặn tiến độ `P0`)*. |
 
-Sau khi [cài môi trường](./README.md), chạy từ thư mục gốc repo. Hai lệnh sau tạo kho demo riêng để thử một scene của mỗi dataset.
+---
 
-```bash
-python -m src.adapters.kitti --max-scenes 1 --store-dir data_unified/tables/kitti_demo
-python -m src.adapters.nuscenes --max-scenes 1 --store-dir data_unified/tables/nuscenes_demo
-python -m pytest -q
-```
+## 3\. Kiến trúc tổng thể & Hợp đồng dữ liệu (Data Contract)
 
-Để nhập toàn bộ mẫu P0 vào kho mặc định, chạy các lệnh sau.
-
-```bash
-python -m src.adapters.kitti --max-scenes 0
-python -m src.adapters.nuscenes --max-scenes 0
-```
-
-Mặc định CLI đọc một scene. Mỗi lần nhập tạo lại năm bảng dữ liệu cho đúng tập scene đã chọn. Khi kho đã có blob dẫn xuất, chọn `--store-dir` khác để nhập lại. Thêm `--force` để đo lượt đọc và băm lại payload từ archive. Trong Python, `ingest(max_scenes=None)` tương ứng với `--max-scenes 0`.
-
-Hai adapter tự khởi tạo kho. Khi chỉ cần tạo bảng rỗng, dùng `python -m src.schema --dataset kitti` hoặc `python -m src.schema --dataset nuscenes`. [DVC](./dvc.yaml) hiện có stage `init_schema` cho hai dataset. CLI chạy trọn luồng là đầu việc của M1.
-
-## 2. Phạm vi và phân công
-
-Kho mẫu chung trên Drive riêng của nhóm có khoảng 19 GB. Trên máy Ubuntu 100 GB, ưu tiên tải khoảng 7,4 GB dữ liệu P0 và dự trù 15–20 GB trống khi chạy thử. Py123D và `phenikaa-devkit` là thư viện tham khảo. Nhóm tập trung vào chuẩn hóa dữ liệu, tích hợp codec và kiểm chứng bằng thực nghiệm.
-
-| Ưu tiên | Dữ liệu | Đầu ra |
-| :--- | :--- | :--- |
-| **P0 · Bắt buộc** | KITTI Raw synced + rectified và nuScenes v1.0-mini | Sáu bảng Parquet, blob gốc hoặc blob nén, chuyển đổi hai chiều trong phạm vi công bố, benchmark bốn trục, QA năm nhóm, chèn lỗi và chặn phát hành, MCAP, CLI, Docker, kiểm thử và bốn bộ tài liệu bàn giao |
-| **P1 · Nên có** | PHENIKAA Mini + Calib | Adapter forward, kiểm chứng LAZ và calibration, thử codec mở rộng, WebSocket, báo cáo HTML, tích hợp liên nhóm và mở rộng DVC |
-| **P2 · Mở rộng** | Waymo Perception v1.4.3 và KITScenes Sample | Thử adapter bổ sung và KEDec khi có điều kiện kiểm chứng. Ghi `NOT RUN` kèm lý do cho thử nghiệm chưa chạy |
-
-| Phụ trách | Module | Việc cần bàn giao để ghép MVP |
-| :--- | :--- | :--- |
-| TV1 · Schema & Adapters | [Schema](./src/schema.py), [adapters](./src/adapters/) | Hai kho mẫu theo cùng schema, quy ước khóa, thời gian, calibration và cách định vị payload |
-| TV2 · Codecs & Benchmark | [Codecs](./src/codecs/), [benchmark](./src/benchmark.py), [tests](./tests/) | Đọc payload mẫu cùng TV1, đo nén và giải nén, kiểm tra sai số, xuất CSV |
-| TV3 · QA, Pipeline & Viz | [QA](./src/qa/), [MCAP](./src/export_mcap.py), [DVC](./dvc.yaml), [reports](./reports/) | QA trước và sau nén, báo cáo theo dataset, MCAP theo scene, CLI và demo |
-
-Các thành viên có thể thử song song trên cùng tập mẫu. Khi đổi schema hoặc giao diện chung, cả nhóm thống nhất trước khi tích hợp. Mỗi PR vào `develop` cần ít nhất một thành viên khác review. Dùng PR để phát hành từ `develop` sang `main`. Tuân thủ [quy tắc kỹ thuật và bảo mật](./SKILL.md) khi xử lý dữ liệu, log và file đầu ra.
-
-## 3. Hợp đồng dữ liệu v0.1
-
-### Luồng xử lý mục tiêu
+### 3.1. Luồng xử lý End-to-End
 
 ```mermaid
 flowchart TD
-  R["data_raw · ZIP, TGZ hoặc thư mục đã giải nén"] --> I["Adapter theo dataset"]
-  I --> C["frames · sensors · sensor_samples · blobs · annotations"]
-  C --> Q1["QA trước nén"]
-  C --> E["Codec và benchmark"]
-  E --> B["Blob dẫn xuất và bản ghi trong blobs"]
-  B --> Q2["QA sau giải nén"]
-  Q1 --> Q["qa_reports.parquet"]
-  Q2 --> Q
-  Q --> J["qa_report.json theo dataset"]
-  C --> M["Xuất MCAP theo scene"]
+  R["Raw Datasets (P0: KITTI, nuScenes | P1/P2: PHENIKAA, Waymo, KITScenes)"] --> I["Ingestion & Normalization Adapters"]
+  I --> C["Canonical Store: 5 bang Parquet + Immutable Blobs / Refs"]
+  C --> Q1["QA Pre-Compression (Schema, Time, Calib, Sensor, Annotation)"]
+  C --> E["Compression & Multi-Approach Benchmark (4 truc)"]
+  E --> B["Compressed Blobs + Params + SHA-256"]
+  B --> Q2["QA Post-Decode & Fidelity Check"]
+  C --> X["Reverse Exporter (Canonical -> Source Format)"]
+  X --> RT["Independent Round-Trip Comparator"]
+  C --> M["MCAP Exporter (Sensors, TF, FoV, 3D Boxes, QA Overlay)"]
   B --> M
-  Q --> M
-  M --> F["Foxglove hoặc Lichtblick"]
-  C --> X["Xuất ngược theo phạm vi đã công bố"]
-  B --> X
-  X --> T["So sánh độc lập với nguồn"]
-  J --> H["Báo cáo tổng hợp"]
-  T --> H
-  E --> H
+  M --> F["Foxglove Studio / Lichtblick (Playback + Real-time Stream)"]
+  Q1 --> REP["Reports: QA JSON/CSV + Benchmark CSV + summary_report.html"]
+  Q2 --> REP
+  E --> REP
+  RT --> REP
 ```
 
-### Thư mục dùng chung
+&nbsp;
 
-`store_dir` là thư mục chứa trực tiếp sáu file Parquet. Dùng [canonical_store_dir](./src/schema.py) với tên dataset viết thường, ví dụ `kitti` hoặc `nuscenes`. Các bước xử lý cùng một tập mẫu phải nhận cùng `store_dir`.
+### 3.2. Khung Data Contract (5 bảng `Parquet` cốt lõi)
 
-| Nội dung | Đường dẫn | Bước phụ trách |
-| :--- | :--- | :--- |
-| Nguồn P0 | `data_raw/kitti/`, `data_raw/nuscenes.tgz` hoặc `data_raw/nuscenes/` | Adapter đọc nguồn |
-| Kho chuẩn | `data_unified/tables/<dataset>/` | Adapter ghi dữ liệu, QA ghi kết quả |
-| Blob dẫn xuất | `data_unified/blobs/<dataset>/` | Codec |
-| Báo cáo QA | `reports/qa/<dataset>/qa_report.json` | QA xuất từ cùng kết quả với bảng Parquet |
-| Playback | `data_unified/mcap/<dataset>/<scene_id>.mcap` | MCAP exporter |
+| Bảng Parquet | Các trường cốt lõi | Yêu cầu bắt buộc |
+| :---- | :---- | :---- |
+| **`frames`** | `dataset_name`, `source_version`, `scene_id`, `frame_id`, `timestamp_ns`, `time_reference`, `ego_pose` | ID duy nhất theo namespace; `timestamp_ns` kiểu `int64`; không tự gán UTC giả cho đồng hồ tương đối |
+| **`sensors`** | `sensor_id`, `sensor_type`, `parent_frame`, `intrinsic_k`, `distortion_coeffs`, `image_state`, `extrinsic_t`, `calibration_id` | Ghi rõ chiều transform (`T_target_from_source`), trạng thái `raw`/`rectified`, nullable theo loại sensor |
+| **`blobs`** | `blob_id`, `frame_id`, `sensor_id`, `timestamp_ns`, `blob_uri`, `dtype`, `shape`, `codec`, `codec_params`, `sha256` | URI tương đối an toàn, checksum SHA-256 đầy đủ, không ghi đè dữ liệu gốc bằng bản lossy |
+| **`annotations`** | `annotation_id`, `frame_id`, `coordinate_frame`, `category`, `center`, `dimensions_lwh`, `quaternion_xyzw`, `track_id`, `source_fields` | Bảo toàn class/ID nguồn và frame tham chiếu; kích thước theo chuẩn `l, w, h` (mét) |
+| **`qa_reports`** | `run_id`, `rule_id`, `stage`, `severity`, `status`, `frame_id`, `sensor_id`, `observed`, `threshold`, `message`, `evidence_ref` | Phân biệt rõ `pre`/`post`, `PASS/FAIL/WARN/N/A`, truy vết thẳng tới frame lỗi |
 
-### Sáu bảng Parquet
+**Quy ước kỹ thuật thống nhất (`Conventions`):**
 
-[Schema PyArrow](./src/schema.py) quy định tên cột, kiểu và khả năng nhận `null`. Bảng sau mô tả các khóa và trường cần dùng khi ghép module.
+- **Hệ tọa độ ego:** right-handed REP-103 (`+X` trước, `+Y` trái, `+Z` lên, đơn vị mét); Camera optical frame giữ quy ước riêng và liên kết qua transform; kiểm tra `RᵀR ≈ I`, `det(R) ≈ +1`, quaternion `xyzw` chuẩn hóa (`q` và `-q` tương đương).  
+- **Thời gian:** `int64` nanosecond, giữ riêng capture timestamp từng sensor và reference timestamp; không ép mọi cảm biến về chung 1 thời điểm nếu phần cứng thực tế có độ lệch.  
+- **Lưu trữ:** `Parquet` là nguồn chuẩn chính; `MCAP` là định dạng xuất phục vụ playback/Foxglove; `Feather` là cache tùy chọn để benchmark truy vấn.
 
-| File | Khóa chính | Ý nghĩa và liên kết |
-| :--- | :--- | :--- |
-| `frames.parquet` | `frame_id` | Mốc tham chiếu theo `dataset`, `source_version`, `scene_id`, `frame_index`. Lưu `timestamp_ns`, `clock_id`, `source_frame_id` và `ego_pose_4x4` khi có |
-| `sensors.parquet` | `calibration_id` | Một cấu hình của `sensor_id`. Lưu `modality`, `sensor_frame`, `extrinsic_t_ego` và các trường camera như `intrinsic_k`, `image_state`, `distortion_coeffs`, `rectification_r`, `projection_p` |
-| `sensor_samples.parquet` | `sample_id` | Một lần thu theo `scene_id`, `sensor_id`, `stream_id`. Giữ `timestamp_ns`, `clock_id`, `timestamp_kind`, `source_sample_id`, pose lúc thu và `is_key_frame`. Cho phép `frame_id` hoặc `calibration_id` trống khi nguồn thiếu liên kết |
-| `blobs.parquet` | `blob_id` | Một biểu diễn của thành phần `component_key` thuộc `sample_id`. Lưu `storage_ref`, `encoding`, `sha256`, thông tin codec và `derived_from_blob_id` khi có |
-| `annotations.parquet` | `annotation_id` | Nhãn gắn với `frame_id` hoặc `sample_id`. Giữ `annotation_type`, `track_id`, `class_name`, `source_class`, `coordinate_frame`, `center_xyz`, `size_lwh`, `quaternion_xyzw` và `source_fields` khi áp dụng |
-| `qa_reports.parquet` | `qa_result_id` | Một kết quả theo `run_id`, `rule_id`, `stage`, `severity`, `status`. Truy vết qua `scene_id`, `frame_id`, `sample_id`, `calibration_id` hoặc `blob_id`. Ghi `observed`, `threshold`, `message`, `evidence_ref` khi cần |
+---
 
-Để tìm payload của một frame, nối `frames → sensor_samples` bằng `frame_id`, rồi nối `sensor_samples → blobs` bằng `sample_id`. Tra `sensors` theo `calibration_id`. Khi kiểm tra độ phủ, bắt đầu từ `sensor_samples` để giữ cả lần thu chưa gắn frame. Một lần thu có thể có nhiều phiên bản blob.
+## 4\. Lộ trình 4 tuần (Đạt MVP ngay Week 2 — Tối ưu & hoàn thiện ở Week 3–5)
 
-### Tọa độ, đồng hồ và lưu trữ
+```mermaid
+flowchart LR
+  W2["Week 2 (28/12 - 03/01): MVP & Luong Demo E2E"]
+  W3["Week 3 (04/01 - 10/01): Round-trip & Dau truong Nen 4 truc"]
+  W4["Week 4 (11/01 - 17/01): QA Full, Viz/Report, Tich hop & Docker"]
+  W5["Week 5 (18/01 - 24/01): Freeze, Fix bug, Repro & Release v1.0"]
 
-- **Hình học.** Dùng `base_link` theo REP-103, mét, trục +X tiến, +Y trái, +Z lên. Camera giữ hệ optical. Ma trận row-major tuân theo `p_target = T_target_from_source @ p_source`. `extrinsic_t_ego` là `T_base_link_from_sensor`, `ego_pose_4x4` là `T_world_from_base_link`. Kiểm tra `RᵀR ≈ I`, `det(R) ≈ +1` và hàng cuối `[0, 0, 0, 1]`.
-- **Box 3D.** Dùng tâm hình học, kích thước theo thứ tự dài, rộng, cao và quaternion đơn vị `xyzw`. Hai dấu `q` và `-q` tương đương. Tính `yaw` khi cần. Trường tùy chọn như `bbox_2d_xyxy`, `mask_ref`, `start_ns`, `end_ns` và `payload_schema_id` có thể nhận `null`.
-- **Thời gian.** Dùng `timestamp_ns` kiểu `int64` cùng `clock_id`. Chỉ so trực tiếp các mốc cùng miền đồng hồ. KITTI dùng thời gian tương đối từ mốc sớm nhất trong drive, kể cả đầu scan. Giá trị 0 hợp lệ tại gốc. nuScenes đổi Unix microsecond sang nanosecond bằng phép nhân số nguyên.
-- **KITTI Raw.** Khi có OXTS, adapter dùng timestamp OXTS làm mốc frame và đặt gốc `base_link` tại Velodyne. Giữ timestamp riêng từng camera, LiDAR và khoảng quét. Dùng phép chiếu trong [README](./README.md) để tránh cộng baseline hai lần.
-- **nuScenes.** Mỗi `sample_data` giữ một lần thu cùng pose nguồn. Pose của keyframe `LIDAR_TOP` dùng để đưa box global về `base_link`. Nếu thiếu pose tham chiếu, kiểm tra `coordinate_frame` trước khi hiển thị box.
-- **Payload.** `storage_ref.root` nhận `raw` hoặc `blobs`. Giải quyết `relative_path` dưới thư mục gốc tương ứng bằng [safe_resolve_path](./src/utils/security.py). Dùng `archive_member` hoặc `record_index` khi cần. SHA-256 của payload trong archive tính trên byte của từng file thành viên. Bản nén mới có `blob_id` riêng, giữ `sample_id`, `component_key` và liên kết về bản gốc.
-- **Mở rộng.** Adapter mới kế thừa [BaseDatasetAdapter](./src/adapters/base.py), dùng kho riêng và [ingest_snapshot](./src/adapters/store.py). Kiểm tra khả năng chạy lại, xung đột giữa hai tiến trình ghi và phục hồi sau lỗi trước khi ghép vào pipeline.
+  W2 -->|"Gate M1: Demo MVP"| W3
+  W3 -->|"Gate M2: Round-trip & Benchmark"| W4
+  W4 -->|"Gate M3: Feature Freeze"| W5
+```
 
-## 4. Kế hoạch theo tuần
+&nbsp;
 
-### Tuần 2 · 28/12/2026 – 03/01/2027 · M1
+---
 
-**Mục tiêu** là chạy một lệnh từ dữ liệu nguồn đến playback cho ít nhất một scene KITTI và một scene nuScenes. Ưu tiên tích hợp sớm trước kỳ nghỉ ngày 01/01.
+### WEEK 2 (`28/12/2026 – 03/01/2027`): Xây dựng MVP & Luồng Demo E2E
 
-- [x] Chốt schema sáu bảng v0.1, `store_dir`, khóa, hệ tọa độ, timestamp và quy ước calibration.
-- [x] Chạy [KITTI Raw](./src/adapters/kitti.py) và [nuScenes mini](./src/adapters/nuscenes.py) trên archive thật. Kiểm tra từng scene mẫu và toàn bộ dữ liệu P0.
-- [x] Kiểm tra schema, liên kết bảng, chạy lại, xử lý thiếu scan và phục hồi sau lỗi ghi. Có [test adapter](./tests/test_adapters.py) và [test schema](./tests/test_schema.py).
-- [x] Có [benchmark pose](./benchmarks/adapter_poses.py) đối chiếu với pykitti và nuScenes devkit.
-- [ ] **28–30/12** · Chốt `configs/sample_manifest.yaml` gồm scene, frame và checksum đầu vào. Thống nhất cách đọc ZIP/TGZ qua `storage_ref`, giao diện codec, QA, MCAP và ngưỡng lỗi ban đầu.
-- [ ] **31/12–03/01** · Ghép [benchmark LiDAR](./src/codecs/lidar_codecs.py) và [benchmark camera](./src/codecs/camera_codecs.py) vào dữ liệu mẫu. Thử Zstd, PNG và WebP. Đo dung lượng, thời gian và sai số. Giữ blob dẫn xuất cần cho demo.
-- [ ] Hoàn thiện [QA cơ bản](./src/qa/validator.py) cho schema, liên kết, checksum, giá trị bất thường và timestamp theo stream. Ghi kết quả vào Parquet và JSON theo dataset.
-- [ ] Hoàn thiện [xuất MCAP](./src/export_mcap.py) cho camera, LiDAR, TF và box 3D. Thử xuất ngược một scene KITTI.
-- [ ] **Nghiệm thu M1** · Ghép CLI một lệnh, mở hai scene trên Foxglove hoặc Lichtblick, kiểm tra tua thời gian, đồng bộ và phép chiếu. Cả nhóm ghi lại lỗi cùng giả thuyết tối ưu cho M2.
+> **Mục tiêu chung:** Kết thúc tuần này, cả 3 thành viên cùng dựng xong **1 bản MVP chạy thông suốt từ đầu đến cuối** trên tối thiểu 1–2 cảnh mẫu thật (`KITTI` và `nuScenes`), mở demo trực quan được trên **Foxglove / Lichtblick** để từ Week 3 trở đi chỉ tập trung đào sâu, tối ưu và sửa lỗi.  
+> *(Lưu ý linh hoạt quanh ngày nghỉ lễ `01/01/2027` — ưu tiên chốt contract sớm trong 2 ngày đầu để có thời gian ghép luồng demo.)*
 
-### Tuần 3 · 04/01 – 10/01/2027 · M2
+#### Hướng triển khai gợi ý
 
-**Mục tiêu** là kiểm chứng chuyển đổi hai chiều trong phạm vi công bố và chọn phương án nén cho từng nhu cầu sử dụng.
+- **Nửa đầu tuần (28/12 – 30/12) — Đồng bộ dữ liệu & chốt khung MVP:**  
+  - Cả nhóm kéo chung subset mẫu từ kho Drive, chốt `configs/sample_manifest.yaml` (gồm ít nhất 1 scene `KITTI` \+ 1 scene `nuScenes`).  
+  - Thảo luận chung để khóa nhanh **Schema v0.1** (5 bảng Parquet), **Conventions v0.1**, **Interface chung** (`Adapter`, `Codec`, `QA`, `MCAP Exporter`) và danh sách lỗi QA/ngưỡng cơ bản.  
+  - Thử cài nhanh môi trường: Python, `pyarrow`, `zstandard`, `mcap`, `Foxglove/Lichtblick`.  
+- **Nửa cuối tuần (31/12 – 03/01) — Dựng luồng chạy E2E & Demo MVP:**  
+  - Viết bản chạy được đầu tiên cho từng mắt xích:  
+    1. Đọc & chuẩn hóa **Forward** `KITTI` \+ `nuScenes` → ghi ra 5 bảng `Parquet` \+ tham chiếu blob.  
+    2. Chạy nén cơ bản (`Zstd` cho LiDAR, `PNG`/`WebP` cho Camera) và đo thử baseline dung lượng/tốc độ.  
+    3. Chạy bộ **QA cơ bản** (schema, khóa ngoại, `NaN`, timestamp đơn điệu) xuất `qa_report.json`.  
+    4. Export file **`.mcap`** (Camera \+ LiDAR \+ TF \+ 3D box cơ bản) và mở playback trên **Foxglove / Lichtblick**.  
+    5. Ghép vào 1 lệnh CLI chạy thông suốt toàn luồng (`run_mvp`) và thử xuất ngược bước đầu cho `KITTI` (hoặc 1 scene mẫu).
 
-- [ ] Lập `reports/coverage.csv` cho từng trường, nguồn, chiều chuyển đổi và dung sai. Đối chiếu ID, số frame, số lần thu, timestamp, pose, calibration, box 3D và phép chiếu 3D → 2D.
-- [ ] Viết exporter chiều ngược cho KITTI Raw và nuScenes. Để chạy độc lập với `data_raw/`, đóng gói đủ payload gốc hoặc lossless cùng metadata cần khôi phục. Thử chạy khi đã ngắt mount nguồn.
-- [ ] Dùng bộ so sánh độc lập để kiểm tra round-trip. Cố tình sửa ID, đơn vị thời gian hoặc chiều transform và xác nhận bộ so sánh phát hiện sai lệch.
-- [ ] Chốt `configs/benchmark.yaml`. Dùng cùng máy, cùng tập mẫu và điều kiện cache. Ghi cấu hình, phiên bản thư viện, lượt làm nóng, ít nhất ba lượt đo và trung vị.
+#### Phiên đối chiếu & nghiệm thu cuối Week 2 (**Gate M1 — MVP Demo**)
 
-| Phép đo | P0 | Mở rộng |
-| :--- | :--- | :--- |
-| LiDAR | Dữ liệu gốc và Zstd | LAZ, Cloudini, SoA kết hợp quantization/delta và Zstd, KEDec nếu khả dụng |
-| Camera | PNG, JPEG, WebP | AVI/video và độ trễ truy cập frame bất kỳ |
-| Bảng và container | Parquet và Feather trên cùng truy vấn | MCAP với `none`, LZ4 và Zstd |
+- [ ] **Chạy được 1 lệnh E2E** từ dữ liệu thô (`KITTI` và `nuScenes` mẫu) → Canonical Parquet → nén cơ bản → báo cáo QA → xuất `.mcap`.  
+- [ ] **Mở được file `.mcap` trên Foxglove / Lichtblick**, thấy Camera \+ LiDAR \+ TF/3D box khớp nhau ở mức trực quan và tua được timeline.  
+- [ ] Cả 3 thành viên cùng review kết quả MVP, ghi lại toàn bộ **danh sách bug / hạn chế / giả thuyết tối ưu** để giải quyết ở Week 3\.
 
-Đo bốn trục gồm dung lượng, tốc độ mã hóa và giải mã, độ trễ truy cập ngẫu nhiên, độ chính xác. So byte hoặc pixel khi lossless. Dùng RMSE, sai số lớn nhất, PSNR hoặc SSIM theo loại dữ liệu khi lossy.
+---
 
-Để kiểm tra mục tiêu tăng tốc 10×, báo riêng thời gian tính pose, nhập đầy đủ với `--force` và chạy lại khi cache hợp lệ. Lệnh `python -m benchmarks.adapter_poses` chỉ đo phép tính pose sau khi nạp dữ liệu, lấy trung vị bảy lượt. Xem [phụ thuộc benchmark](./README.md). Tốc độ toàn luồng cần đối chứng cùng đầu vào, đầu ra và bước kiểm tra toàn vẹn.
+### WEEK 3 (`04/01 – 10/01/2027`): Hoàn thiện Chuyển đổi 2 chiều & Đối chiếu phương án Nén
 
-- [ ] P1 · Thêm PHENIKAA sau khi kiểm tra calibration, đồng hồ, các trường `ring` và `point_timestamp` trong LAZ.
-- [ ] **Nghiệm thu M2** · Hai dataset P0 đạt round-trip theo phạm vi đã chốt. Bàn giao `reports/roundtrip.csv` và `reports/benchmark_full.csv`. Cả nhóm review và chọn cấu hình cho lưu trữ, huấn luyện perception và neural rendering.
+> **Mục tiêu chung:** Khóa chặt độ chính xác của trục chuyển đổi **2 chiều (`round-trip`)** không phụ thuộc nguồn thô, tổ chức **thực nghiệm đối chứng nhiều phương pháp nén** để chọn ra khuyến nghị tốt nhất theo số liệu, và mở rộng dữ liệu đã có sẵn.
 
-### Tuần 4 · 11/01 – 17/01/2027 · M3
+#### Hướng triển khai gợi ý
 
-**Mục tiêu** là hoàn thiện QA, trực quan hóa, tích hợp và đóng băng tính năng cùng schema v1.0.
+- **Hoàn thiện Bidirectional Conversion & Kiểm chứng độc lập:**  
+  - Hoàn thiện exporter chiều ngược (`Canonical → KITTI` và `Canonical → nuScenes`) hoạt động **độc lập với thư mục raw** (theo đúng profile công bố).  
+  - Xây **Independent Round-trip Comparator** kiểm tra từng trường (count, ID, `timestamp_ns`, `ego_pose`, calibration, 3D bbox, projection 3D→2D) và tự kiểm chứng comparator bằng cách cố tình sửa lệch dữ liệu (mutation check).  
+  - Sửa triệt để các lỗi lệch trục, lệch tọa độ, sai `raw/rectified` phát hiện từ bản MVP.  
+- **Đấu trường Nén & Lưu trữ (Multi-Perspective Benchmark):**  
+  - Cả 3 thành viên cùng thống nhất **1 Benchmark Protocol** (`configs/benchmark.yaml`: cùng tập frame mẫu, warm-up, ≥3 lần lặp, ghi cấu hình máy).  
+  - Tự do đề xuất & chạy song song các phương án nén để đối chiếu công bằng trên **4 trục** *(Dung lượng – Tốc độ encode/decode – Độ trễ random access – Độ chính xác RMSE/MaxError/PSNR/SSIM)*:  
+    - **LiDAR:** Raw vs `Zstd` vs `LAZ` vs `Cloudini` vs phương án tối ưu tiền xử lý (**tách cột `SoA` \+ quantization/delta \+ `Zstd`**); đánh dấu `NOT RUN` kèm lý do nếu `KEDec` không khả dụng.  
+    - **Camera:** `PNG` (lossless) vs `JPEG` vs `WebP` vs **`AVI`/video** *(chú trọng đo random-access latency)*.  
+    - **Container/Bảng:** `Parquet` vs `Feather` và `MCAP` chunk compression (`none` / `LZ4` / `Zstd`).  
+- **Mở rộng có điều kiện (`P1`):**  
+  - Viết adapter forward (và kiểm chứng `.laz` \+ calibration) cho **`PHENIKAA`** từ kho dữ liệu đã tải sẵn.
 
-| Nhóm QA | Kiểm tra trước nén và sau giải mã |
-| :--- | :--- |
-| Schema và toàn vẹn | Sáu bảng, khóa, kiểu, nullable, đường dẫn an toàn, SHA-256 và quan hệ giữa các phiên bản blob |
-| Thời gian và đồng bộ | Trùng hoặc lùi thời gian theo scene, stream và đồng hồ. Kiểm tra lệch đồng bộ theo tần số từng cảm biến và các khoảng thiếu dữ liệu |
-| Calibration và hình học | Ma trận cứng, quaternion, TF, camera raw/rectified, chiều biến đổi và phép chiếu |
-| Dữ liệu cảm biến | NaN, Inf, point cloud rỗng, ảnh hỏng, payload thiếu hoặc sai định dạng |
-| Nhãn | Kích thước âm, nhãn thiếu liên kết, hệ tọa độ không phù hợp và cảnh báo box bất thường |
+#### Phiên đối chiếu & nghiệm thu cuối Week 3 (**Gate M2 — Round-trip & Benchmark Review**)
 
-- [ ] Chèn lỗi có nhãn trên bản sao. Đo TP, FP và FN. Lỗi chặn phát hành phải trả mã thoát khác 0.
-- [ ] Hoàn thiện layout Foxglove/Lichtblick với camera, LiDAR, cây TF, FoV, box 3D, timestamp, playback, seek và lớp cảnh báo QA.
-- [ ] Hoàn thiện CLI và Docker. Gắn nguồn ở chế độ chỉ đọc, cố định phiên bản phụ thuộc và kiểm tra đường dẫn đầu ra trên máy khác.
-- [ ] P1 · Mở rộng DVC, thử Foxglove WebSocket và tổng hợp CSV/JSON thành `reports/summary_report.html`.
-- [ ] P1 · Ghép kết quả HDMap, VAM, Neural Rendering và Scene Intelligence theo cùng hệ tọa độ và đồng hồ. Gắn nhãn `REAL` hoặc `MOCK` cho từng nguồn.
-- [ ] **Nghiệm thu M3** · Bắt đủ lỗi blocking đã cài, không báo lỗi blocking giả trên mẫu sạch. Chạy Docker từ đầu đến cuối, mở layout, review kết quả tích hợp và đóng băng schema v1.0.
+- [ ] `KITTI` và `nuScenes` **PASS round-trip** trên toàn bộ trường trong phạm vi P0 (có bảng `reports/roundtrip.csv` ghi rõ `expected`, `actual`, `error`, `tolerance`).  
+- [ ] Cả 3 thành viên **đối chiếu kết quả các phương án nén trên cùng 1 máy chuẩn**, thảo luận trade-off và chốt khuyến nghị theo từng use-case (*Archive* vs *Perception Training* vs *Neural Rendering*).  
+- [ ] Có bảng `reports/benchmark_full.csv` sạch sẽ, minh bạch (tách biệt lossless vs lossy, không gộp hay giấu kết quả thất bại).
 
-### Tuần 5 · 18/01 – 24/01/2027 · M4
+---
 
-- [ ] **18–20/01** · Review chéo bảo mật, tính đúng đắn, RAM và dung lượng đĩa. Sửa lỗi hồi quy. Chạy `python -m pytest --junitxml=reports/pytest_full.xml`.
-- [ ] **21–22/01** · Một thành viên khác clone repo, build Docker từ đầu, chạy độc lập hai lần trên cùng manifest P0. Đối chiếu số dòng, khóa, checksum và kết quả logic. Hoàn thiện bốn bộ bàn giao ở mục 7.
-- [ ] **23–24/01** · Diễn tập luồng từ nguồn đến playback, chèn lỗi để QA chặn phát hành, truy vết lỗi trên timeline và trình bày số liệu benchmark. Cả ba thành viên tập trả lời câu hỏi về schema, đồng bộ, codec và giới hạn thực nghiệm.
-- [ ] **Nghiệm thu M4** · Cả nhóm ký duyệt khi toàn bộ P0 đạt, không còn lỗi blocking và hai lần chạy sạch cho kết quả nhất quán. Merge `develop` vào `main` qua PR và gắn tag `v1.0`. Nếu còn blocker, phát hành bản RC kèm danh sách giới hạn.
+### WEEK 4 (`11/01 – 17/01/2027`): Hoàn thiện QA Engine, Visualization/Streaming, Tích hợp & Đóng gói
 
-## 5. Nhịp phối hợp
+> **Mục tiêu chung:** Biến MVP thành **sản phẩm PoC đầy đủ tính năng** theo đúng 4 mảng ngoài trục chính (Automated QA \+ Fault Injection, Foxglove \+ Streaming \+ Summary Report, Tích hợp liên team, Docker/CLI/Orchestration) và **đóng băng tính năng (Feature Freeze)** cuối tuần.
 
-- **Đầu tuần, 30 phút** · Chốt đầu việc, người phụ trách, người review và tập mẫu dùng chung.
-- **Cuối ngày, 10–15 phút** · Báo phần đã xong kèm commit hoặc số liệu, việc ngày mai và điểm cần hỗ trợ.
-- **Cuối tuần, 45–60 phút** · Chạy demo thật, đối chiếu kết quả trên cùng dữ liệu và chốt các quyết định cho tuần tiếp theo.
+#### Hướng triển khai gợi ý
 
-## 6. Kiểm thử và bằng chứng nghiệm thu
+- **Automated QA Engine đầy đủ & Fault Injection:**  
+  - Hoàn thiện cả **5 nhóm rule** (chạy cả `pre-compression` và `post-decode`):  
+    1. *Schema & Integrity:* khóa chính/ngoại, kiểu dữ liệu, URI path-traversal safety, SHA-256.  
+    2. *Time & Sync:* đơn điệu theo từng stream, duplicate/out-of-order, ngưỡng `sync_drift` không báo lỗi giả giữa các sensor khác tần số.  
+    3. *Calibration & Geometry:* `RᵀR ≈ I`, `det(R) ≈ +1`, quaternion chuẩn hóa, nhất quán `raw`/`rectified` và TF.  
+    4. *Sensor Validity:* `NaN`/`Inf`, empty point cloud, ảnh hỏng, thiếu frame kỳ vọng.  
+    5. *Annotation:* kích thước âm, orphan annotation, heuristic cảnh báo (`WARN`) cho box bất thường.  
+  - Xây bộ **Fault Injection có nhãn** (chạy trên bản copy dữ liệu) đo `TP / FP / FN`, đảm bảo lỗi `blocking` chặn release (`exit code != 0`) và dữ liệu sạch không dính false-positive blocking.  
+- **Visualization hoàn chỉnh & Summary Report:**  
+  - Hoàn thiện `MCAP` \+ **Foxglove/Lichtblick Layout JSON**: đầy đủ Camera, LiDAR, **TF tree**, **sensor FoV frustum**, 3D bounding box, timestamps, playback/seek mượt và **QA diagnostic overlay**.  
+  - Bổ sung **Foxglove WebSocket streamer** phát lại `.mcap` giả lập real-time (`P1`).  
+  - Tạo **1 trang `reports/summary_report.html`** tự động tổng hợp bảng Pass/Fail, danh sách lỗi kèm timestamp và biểu đồ so sánh nén từ CSV/JSON để phục vụ demo.  
+- **Tích hợp liên team & Đóng gói vận hành:**  
+  - Tích hợp sample outputs của 4 team (**HDMap, VAM, Neural Rendering, Scene Intelligence**) vào cùng hệ tọa độ/timestamp trên Foxglove *(nếu chưa có output thật hoặc làm độc lập thì dựng mock theo contract và gắn nhãn `MOCK` rõ ràng)*.  
+  - Hoàn thiện **CLI chuẩn**, **Dockerfile** (mount `/data` chế độ `read-only`, pin dependencies) và khung chạy tự động tái lập (**`DVC`** tối giản hoặc pipeline runner).
 
-| Lớp kiểm chứng | Phương pháp | Bằng chứng |
-| :--- | :--- | :--- |
-| Cấu trúc | Đọc lại sáu bảng, kiểm tra khóa, nullable, đường dẫn, checksum và khả năng chạy lại | `pytest_full.xml`, `qa_final.json` |
-| Chuyển đổi | So dữ liệu dựng lại với nguồn và kiểm tra hình học độc lập | `coverage.csv`, `roundtrip_final.csv` |
-| Chất lượng | Chèn lỗi có nhãn và đo QA trước/sau nén | `fault_final.csv` |
-| Vận hành | Hai lượt Docker sạch và kiểm tra playback | `repro_run_1.json`, `repro_run_2.json`, ảnh hoặc video demo |
+#### Phiên đối chiếu & nghiệm thu cuối Week 4 (**Gate M3 — Feature Freeze**)
 
-Đối chiếu từng trường hợp trong [checklist kiểm thử](./SKILL.md). Mục tiêu tối thiểu là 30 test thực chạy, ít nhất sáu trường hợp mỗi nhóm. Khi review, kiểm tra cả phạm vi bao phủ vì nhiều test tham số hóa có thể cùng kiểm tra một quy tắc.
+- [ ] **Đóng băng Schema `v1.0` & toàn bộ tính năng** — từ đầu Week 5 chỉ sửa bug, tối ưu và hoàn thiện tài liệu.  
+- [ ] QA Engine bắt 100% lỗi blocking cài cắm trong Fault Injection; sạch không báo lỗi giả.  
+- [ ] Chạy được Docker build & run đầu cuối; mở được Foxglove layout hoàn chỉnh (kèm FoV, QA overlay, integration layer) và `reports/summary_report.html`.
 
-- [ ] A · Schema và đầu vào, gồm khóa của `sensor_samples`, cột bắt buộc, dữ liệu thiếu và nhãn lạ.
-- [ ] B · Hình học, calibration, ma trận phản xạ, quaternion, giá trị bất thường và phép chiếu hai chiều.
-- [ ] C · Timestamp theo miền đồng hồ, tần số khác nhau, frame bị thiếu, scene một frame và đồng bộ camera–LiDAR.
-- [ ] D · Codec, payload hỏng, độ chính xác lossless/lossy và round-trip của hai nguồn P0.
-- [ ] E · Kiểm tra checksum, đường dẫn, Unicode, lỗi ghi, phục hồi khi nhập lại và an toàn khi gọi công cụ ngoài.
+---
 
-Kiểm thử tích hợp cần bao phủ thêm topic MCAP, timestamp, TF, seek và mã thoát CLI khi có lỗi blocking. Dùng `PASS`, `FAIL`, `WARN`, `N/A` hoặc `NOT RUN` theo kết quả thực tế. Ghi lý do cho mục chưa chạy và đánh dấu riêng dữ liệu mô phỏng.
+### WEEK 5 (`18/01 – 24/01/2027`): Tối ưu, Sửa lỗi, Audit Tái lập & Bàn giao `v1.0`
 
-## 7. Bàn giao v1.0
+> **Mục tiêu chung:** Rà soát chéo toàn bộ code/số liệu, chứng minh **khả năng tái lập 100% trên môi trường sạch**, hoàn thiện 4 bộ tài liệu bàn giao và đảm bảo **cả 3 thành viên đều sẵn sàng trả lời mọi câu hỏi chuyên sâu của mentor**.
 
-| Bộ bàn giao | Nội dung dự kiến |
-| :--- | :--- |
-| 1. Đặc tả định dạng | `docs/common_format_spec.md` mô tả sáu bảng, khóa, nullable, phiên bản và tham chiếu payload |
-| 2. Quy ước | `docs/conventions.md` mô tả hệ tọa độ, timestamp, calibration, box và ánh xạ từng nguồn |
-| 3. PoC chạy được | CLI, Docker, README, các file bằng chứng, demo Foxglove/Lichtblick và báo cáo HTML nếu triển khai P1 |
-| 4. Kiểm soát chất lượng và phát hành | `docs/data_quality_checklist.md`, `reports/integration_report.md`, `docs/release_guidelines.md` |
+#### Hướng triển khai gợi ý
 
-### Cấu trúc báo cáo dự kiến
+- **Đầu tuần (18/01 – 20/01) — Audit chéo, tối ưu & Full Test Regression:**  
+  - **Code review chéo toàn diện:** người này kiểm tra phần người kia vừa làm (bảo mật path/secret, xử lý lỗi không nuốt exception, không hardcode đường dẫn cá nhân, không bias số liệu benchmark).  
+  - Tối ưu bộ nhớ RAM/disk khi chạy batch để không vượt trần ổ Ubuntu 100 GB.  
+  - Chạy trọn bộ **≥30 test cases bắt buộc** (`pytest --junitxml=reports/pytest_full.xml`), sửa sạch mọi lỗi blocking và regression.  
+- **Giữa tuần (21/01 – 22/01) — Reproducibility Run & Hoàn thiện 4 Deliverables:**  
+  - **Chạy kiểm chứng môi trường sạch:** 1 thành viên clone mới repo theo đúng `README.md`, build Docker từ đầu và chạy 2 lần độc lập trên tập `KITTI + nuScenes` để chứng minh output/checksum/report tái lập được mà không cần chỉnh tay.  
+  - Hoàn thiện và liên kết chặt chẽ **4 Deliverables chính thức**:  
+    1. `docs/common_format_spec.md` (`v1.0`)  
+    2. `docs/conventions.md` (`v1.0` — coordinate-frame, timestamp, calibration)  
+    3. Runnable PoC (CLI \+ Docker \+ `README.md` Quick Start \+ Evidence CSV/JSON \+ Foxglove Demo \+ `summary_report.html`)  
+    4. `docs/data_quality_checklist.md` \+ `reports/integration_report.md` \+ `docs/release_guidelines.md` (hạn chế, khuyến nghị và hướng dẫn phát hành dataset).  
+- **Cuối tuần (23/01 – 24/01) — Diễn tập Q\&A 3 người & Release `v1.0`:**  
+  - Chạy thử trọn kịch bản demo cuối kỳ: *dữ liệu thô → chạy pipeline 1 lệnh → chèn lỗi & QA chặn release → soi lỗi trên Foxglove/Lichtblick → xem `summary_report.html` & bảng khuyến nghị nén → xem bản tích hợp liên team*.  
+  - **Hỏi đáp chéo nội bộ (Mock Q\&A):** giả lập câu hỏi của mentor cho cả 3 người về mọi mảng (*tại sao chọn Parquet \+ MCAP, xử lý lệch timestamp thế nào, tại sao chọn codec X cho use-case Y, round-trip chứng minh ra sao, hạn chế hiện tại là gì*).  
+  - Cả 3 ký duyệt (`sign-off`), merge `develop → main` và gắn tag **`v1.0`** *(chỉ gắn `v1.0` khi toàn bộ `P0` đạt; nếu còn blocker thì công bố bản `RC` kèm hạn chế minh bạch)*.
 
-```text
+#### Nghiệm thu cuối dự án (**Gate M4 — Final Release**)
+
+- [ ] Toàn bộ mục `P0` **PASS**, ≥30 test cases thực chạy & PASS, lỗi blocking \= 0\.  
+- [ ] 2 lần chạy sạch bằng Docker cho kết quả logic & checksum tái lập nhất quán.  
+- [ ] Đủ 4 Deliverables sạch sẽ, mọi con số trong báo cáo truy vết trực tiếp về file CSV/JSON/log.  
+- [ ] Cả 3 thành viên đều trình bày và trả lời mượt về kiến trúc chung lẫn chi tiết kỹ thuật.
+
+---
+
+## 5\. Nhịp làm việc hàng tuần (Team Cadence)
+
+Để giữ đúng tinh thần **cùng bàn – cùng làm – không tách rời**, nhóm duy trì nhịp gọn nhẹ sau:
+
+- **Đầu mỗi tuần (30 phút — Sprint Planning):** Thống nhất danh sách task của tuần, phân chia linh hoạt theo tải thực tế của 3 người và chọn **1 Integrator của tuần** *(luân phiên: Week 2 → Hoàng, Week 3 → Tấn, Week 4 → Tùng, Week 5 → cả nhóm cùng tổng duyệt)*.  
+- **Cuối mỗi ngày (10–15 phút — Sync nhanh):** Mỗi người báo ngắn 3 ý: *Hôm nay xong gì (kèm commit/evidence) – Ngày mai làm gì – Có gì đang nghẽn cần người khác đỡ không*.  
+- **Cuối mỗi tuần (45–60 phút — Demo & Compare Checkpoint):** Chạy demo thật, **so sánh trực tiếp các phương án/số liệu của từng thành viên**, phản biện chéo và chốt phương án thắng cuộc cho tuần tiếp theo.
+
+---
+
+## 6\. Bốn lớp bằng chứng nghiệm thu & Checklist Test tối thiểu
+
+Hệ thống được chứng minh bằng **4 lớp bằng chứng độc lập** (không chỉ bằng demo trực quan):
+
+| Lớp kiểm chứng | Cách chứng minh | Bằng chứng bàn giao |
+| :---- | :---- | :---- |
+| **1\. Đúng cấu trúc** | Kiểm tra schema 5 bảng, khóa chính/ngoại, nullable, SHA-256, chống path traversal | `pytest` log, `qa_final.json` |
+| **2\. Đúng chuyển đổi** | Round-trip `Raw → Canonical → Reconstructed` bằng comparator độc lập \+ golden geometry fixtures | `reports/roundtrip_final.csv`, `coverage.csv` |
+| **3\. Đúng chất lượng** | Fault Injection có nhãn (lỗi blocking \+ warning) \+ kiểm định trước/sau nén | `reports/fault_final.csv` (`TP/FP/FN`) |
+| **4\. Đúng vận hành** | Clean Docker run với `/data:ro`, chạy lại 2 lần độc lập \+ kiểm tra trực quan Foxglove/Lichtblick | `repro_run_1.json`, `repro_run_2.json`, screenshots/demo |
+
+**Bộ test bắt buộc tối thiểu (≥30 test cases có ý nghĩa, không tính skip):**
+
+- *Schema & Geometry (≥10 cases):* unique ID, foreign key, `int64` timestamp lớn, relative clock, transform direction & inverse, `raw`/`rectified`, bbox `l/w/h` & anchor, missing optional fields, bảo toàn source metadata.  
+- *Codecs & Round-trip (≥10 cases):* `Zstd` exact bytes, `PNG` exact pixels, dtype/shape, corrupted bytes, checksum mismatch, unavailable codec error, quantization bound / lossless LiDAR attributes, round-trip `KITTI` & `nuScenes`, comparator mutation test.  
+- *QA, Security & Visualization (≥10 cases):* duplicate/out-of-order timestamp theo stream, missing frame, `NaN`/`Inf`, empty LiDAR, sai `det(R)`, quaternion lỗi, bbox âm, orphan annotation, MCAP topic/time/TF consistency, path traversal & CLI non-zero exit code.
+
+---
+
+## 7\. Cấu trúc Evidence & Bàn giao cuối kỳ
+
+```
 reports/
-├── qa/<dataset>/qa_report.json   # Kết quả QA theo dataset
-├── run_manifest.json             # run_id, commit, schema, config, hash đầu vào
-├── coverage.csv                  # Ánh xạ forward/reverse và dung sai
-├── roundtrip_final.csv           # expected, actual, abs_error, tolerance, status
-├── benchmark_final.csv           # Dung lượng, thời gian, RAM, sai số, số lượt đo
-├── qa_final.json                 # Tổng hợp theo run_id, dataset, stage và rule
-├── fault_final.csv               # Lỗi đã chèn, kết quả phát hiện, TP/FP/FN
-├── pytest_full.xml
-├── repro_run_1.json
-├── repro_run_2.json
-├── figures/
-├── summary_report.html           # P1
-├── benchmark_report.md
-├── integration_report.md         # Nguồn REAL / MOCK và mức độ tích hợp
-└── release_checklist.md          # Kết quả M1–M4 và xác nhận của ba thành viên
+├── run_manifest.json          # run_id, git commit, schema/config version, input hashes
+├── coverage.csv               # mapping từng trường forward/reverse, tolerance, lý do
+├── roundtrip_final.csv        # expected, actual, abs_error, tolerance, status
+├── benchmark_final.csv        # dataset/codec/profile, size, encode/decode/seek ms, RAM, fidelity, repeats
+├── qa_final.json              # stage (pre/post), rule_id, severity, observed/threshold, evidence
+├── fault_final.csv            # fault case, expected rule, detected status (TP/FP/FN)
+├── pytest_full.xml            # kết quả chạy thực tế ≥30 test cases
+├── repro_run_1.json           # kết quả chạy Docker sạch lần 1
+├── repro_run_2.json           # kết quả chạy Docker sạch lần 2
+├── figures/                   # biểu đồ sinh tự động từ CSV
+├── summary_report.html        # trang báo cáo tổng hợp trực quan cho buổi demo
+├── benchmark_report.md        # phân tích trade-off & khuyến nghị codec theo use-case
+├── integration_report.md      # báo cáo tích hợp liên team (ghi rõ REAL / MOCK)
+└── release_checklist.md       # bảng nghiệm thu cuối có sign-off 3 thành viên
 ```
 
-### Checklist phát hành
+### Checklist Definition of Done (Release `v1.0`)
 
-- [ ] M1 · Demo E2E chạy được trên mẫu của cả hai dataset.
-- [ ] M2 · Round-trip đạt trong phạm vi công bố. Benchmark đủ bốn trục, có khuyến nghị theo mục đích sử dụng.
-- [ ] M3 · Schema và conventions v1.0 đã được review. QA bắt đủ lỗi blocking đã chèn, playback và lớp QA hoạt động.
-- [ ] M4 · Đủ độ phủ kiểm thử, hai lượt Docker sạch tái lập được và có đủ bốn bộ bàn giao.
-- [ ] Mỗi số liệu truy vết được về lần chạy, đầu vào và file kết quả. Ghi rõ độ phủ P1/P2, các mục chưa chạy và giới hạn còn lại.
-- [ ] Git sạch dữ liệu thô, blob lớn và thông tin nhạy cảm. Cả ba thành viên đã ký duyệt.
+- [ ] **Week 2 MVP** chạy được luồng E2E demo trên Foxglove/Lichtblick.  
+- [ ] **Spec `v1.0` & Conventions `v1.0`** được cả 3 thành viên đồng thuận và kiểm chứng bằng test.  
+- [ ] **`KITTI` \+ `nuScenes`** đạt round-trip PASS trong phạm vi công bố; bộ dữ liệu mở rộng (`PHENIKAA`...) ghi rõ mức coverage.  
+- [ ] **Benchmark 4 trục** hoàn chỉnh, minh bạch (`lossless` tách riêng `lossy`, mục chưa chạy ghi `NOT RUN`), có khuyến nghị theo từng bài toán.  
+- [ ] **QA Engine \+ Fault Injection** bắt 100% lỗi blocking, không báo lỗi giả blocking trên tập sạch.  
+- [ ] **Foxglove / Lichtblick \+ `summary_report.html`** hiển thị đầy đủ Camera, LiDAR, TF, FoV, 3D box, timestamps, playback và lỗi QA.  
+- [ ] **≥30 test cases** chạy thật & PASS; **Docker clean run** tái lập thành công bởi thành viên khác.  
+- [ ] Đủ **4 Deliverables**, không có raw data/secret trong Git, cả 3 thành viên đều sẵn sàng trả lời Q\&A toàn dự án.

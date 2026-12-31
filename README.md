@@ -55,6 +55,84 @@ pytest -v
 ```
 
 
+## Khởi tạo kho Parquet cho KITTI và nuScenes
+
+`store_dir` là thư mục chứa trực tiếp sáu file Parquet của một dataset, theo mẫu `data_unified/tables/<dataset>/`. Dùng tên `kitti` hoặc `nuscenes` cho cả bốn đường dẫn đầu ra.
+
+| Đầu ra | Đường dẫn |
+| :--- | :--- |
+| Bảng Parquet | `data_unified/tables/<dataset>/` |
+| Blob dẫn xuất | `data_unified/blobs/<dataset>/` |
+| Báo cáo QA JSON | `reports/qa/<dataset>/qa_report.json` |
+| MCAP | `data_unified/mcap/<dataset>/<scene_id>.mcap` |
+
+```bash
+python -m src.schema --dataset kitti
+python -m src.schema --dataset nuscenes
+```
+
+Lệnh tạo các bảng rỗng có schema v0.1 và giữ nguyên bảng đã có nếu khớp schema. Hai adapter cũng tự tạo kho khi chạy lần đầu.
+
+## Nhập dữ liệu KITTI Raw và nuScenes mini
+
+Chạy từ thư mục gốc dự án để nhập tất cả scene.
+
+```bash
+python -m src.adapters.kitti --max-scenes 0
+python -m src.adapters.nuscenes --max-scenes 0
+```
+
+Mỗi lần nhập tạo lại năm bảng dữ liệu cho đúng tập scene đã chọn. Bước QA sở hữu `qa_reports.parquet`. Mặc định CLI lấy một scene. Khi thử một tập nhỏ, dùng `--store-dir` riêng để giữ kho đầy đủ.
+
+```bash
+python -m src.adapters.kitti --max-scenes 1 --store-dir data_unified/tables/kitti_demo
+python -m src.adapters.nuscenes --max-scenes 1 --store-dir data_unified/tables/nuscenes_demo
+```
+
+- **KITTI Raw** đọc ZIP `*_sync.zip`, `*_calib.zip` và `*_tracklets.zip` trong `data_raw/kitti/` hoặc cấu trúc đã giải nén theo ngày. Mỗi drive dùng đồng hồ tương đối tính từ mốc sớm nhất, kể cả đầu scan. OXTS làm mốc frame khi có dữ liệu, gốc `base_link` ở Velodyne. Khi thiếu cả scan và timestamp, adapter giữ nguyên chỉ số frame và các luồng còn lại. Để chiếu điểm Velodyne sang camera đã rectified, dùng `intrinsic_k @ inverse(extrinsic_t_ego)[:3, :]`. `projection_p` giữ ma trận nguồn với baseline từ camera 0.
+- **nuScenes** đọc `data_raw/nuscenes.tgz` hoặc `data_raw/nuscenes/v1.0-mini/` cùng `samples/` và `sweeps/`. Mỗi `sample_data` giữ pose và timestamp riêng. Pose của keyframe LiDAR TOP xác định phép đổi box từ hệ global về `base_link`. Đọc TGZ cần duyệt tuần tự cả archive. Có thể cài thêm `isal` để tăng tốc giải nén.
+- **Payload** giữ ở nguồn. `blobs.sha256` băm byte của từng file bên trong archive. Với nguồn ZIP/TGZ, adapter kiểm tra thông tin file nguồn, phiên bản mã và checksum các bảng trước khi dùng lại kết quả. Dùng `--force` để đọc và băm lại payload. Trong Python, `ingest(max_scenes=None)` tương ứng với `--max-scenes 0`.
+
+### Đọc dữ liệu chung cho codec, QA và MCAP
+
+Sau ingest, mở `DatasetReader(store_dir)` với thư mục chứa trực tiếp sáu bảng. Reader kiểm tra schema v0.1, kích thước các trường hình học, khóa chính và liên kết khi mở kho. Mở lại reader sau khi ghi thêm blob hoặc kết quả QA để thấy dữ liệu mới.
+
+```python
+from src.io import DatasetReader
+from src.schema import canonical_store_dir
+
+with DatasetReader(canonical_store_dir("kitti")) as reader:
+    scene = reader.list_scenes()[0]
+    streams = ["image_02", "velodyne_points"]
+    for sample, payload in reader.iter_payloads(scene, streams=streams):
+        print(sample["stream_id"], sample["timestamp_ns"], len(payload))
+```
+
+Với nuScenes, dùng `canonical_store_dir("nuscenes")` và `["CAM_FRONT", "LIDAR_TOP"]`. Nếu nguồn nằm ngoài cấu trúc chuẩn, truyền `raw_root=` và `blobs_root=` đúng với gốc của các `relative_path`.
+
+- `iter_samples(scene_id, streams=None, version="original")` chỉ đọc metadata. `iter_payloads(...)` trả từng cặp `(sample, bytes)`. Chọn `version="derived"` để lấy các bản dẫn xuất hoặc `"all"` để lấy cả hai. Mỗi dòng tương ứng một blob. Nếu thiếu blob gốc, truy vấn mặc định giữ mẫu với `blob_id=None` để QA phát hiện, còn đọc payload báo `FileNotFoundError`.
+- `read_blob(blob_id)` đọc một blob. Khi đã có dòng từ `blobs.parquet`, có thể dùng trực tiếp `with PayloadReader() as reader` từ `src.io` và gọi `reader.read(row["storage_ref"], row["sha256"])`. Reader kiểm tra SHA-256 của từng payload, giữ nguyên byte nén để codec giải mã. Sai checksum báo `ValueError`.
+- File rời, ZIP, TAR và TGZ dùng chung giao diện. Với TGZ, ưu tiên `iter_payloads` để quét một lần cho cả nhóm mẫu đã chọn. Cache tạm chiếm dung lượng bằng các file con đã chọn sau khi mở archive và được xóa khi thoát `with`. Nên mở một phiên cho mỗi scene lớn. Container cần `record_index` chưa được hỗ trợ.
+
+#### Quy tắc ghép sáu bảng
+
+| Bảng | Cách tra cứu |
+| :--- | :--- |
+| `sensor_samples` | Dùng `sample_id` làm gốc. Sắp theo `clock_id` rồi `timestamp_ns` của lần thu. Chỉ so thời gian trong cùng miền đồng hồ. |
+| `frames` | LEFT JOIN theo `frame_id` và `scene_id`. Giữ riêng `frame_timestamp_ns`, `frame_clock_id` và `frame_ego_pose_4x4`. Dùng `iter_frames(scene_id)` để xem theo `frame_index` nguồn. |
+| `sensors` | LEFT JOIN theo `calibration_id` và đối chiếu `sensor_id`. Có thể tra riêng bằng `get_calibration(calibration_id)`. |
+| `blobs` | Ghép theo `sample_id`. Mỗi bản dẫn xuất trỏ đến blob gốc cùng `sample_id` và `component_key` qua `derived_from_blob_id`. |
+| `annotations` | `get_annotations(frame_id)` gồm nhãn của frame và nhãn của mẫu thuộc frame. `get_annotations(sample_id=...)` chỉ lấy nhãn gắn trực tiếp với mẫu đó. |
+| `qa_reports` | `iter_qa_reports(scene_id=..., run_id=...)` lọc theo phạm vi ghi nhận hoặc theo liên kết blob → mẫu → frame. Đọc riêng QA và nhãn để một payload không bị lặp theo số lỗi hoặc số box. |
+
+### Kiểm tra hiệu năng và thêm adapter
+
+Để so sánh riêng phép tính pose, cài `pykitti==0.3.1` và `nuscenes-devkit==1.2.0` trong môi trường benchmark có NumPy, PyArrow, Pillow và PyQuaternion. Chạy `python -m benchmarks.adapter_poses` trên các archive P0. Chương trình kiểm tra sai số ma trận và lấy trung vị 7 lượt sau khi nạp dữ liệu. Để đo toàn bộ quá trình nhập, chạy hai lệnh nhập ở trên với `--force`.
+
+Adapter mới kế thừa `BaseDatasetAdapter` và dùng `canonical_store_dir(dataset)` với tên riêng, ví dụ `kitscenes`. Dùng `ingest_snapshot` trong `src/adapters/store.py` để ghi năm bảng theo `TABLE_SCHEMAS`. Truyền danh sách archive nguồn đầy đủ hoặc danh sách rỗng để tắt cache. Mỗi module tự khai báo CLI qua `run_cli` và hỗ trợ `ingest(max_scenes=1, *, force=False)`.
+
+DVC hiện có stage khởi tạo schema cho hai dataset. Chạy trong repo đã được khởi tạo DVC.
+
 ## Chạy pipeline tái lập (khi hoàn thiện code)
 
 ```bash
